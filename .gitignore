@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+.venv/
+build/
+engine/build/
+results/raw/
+*.nsys-rep
+*.ncu-rep
+*.sqlite
+*.so
+checkpoints/
