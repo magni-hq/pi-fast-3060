@@ -1,0 +1,391 @@
+// SM86 integer GEMM with group-scaled activations for the pi0.5 prefix (SigLIP + Gemma-2B), M ~ 512.
+//
+//   C[m, n] = sw[n] * sum_g sa[g, m] * (A[m, g] . B[n, g])          (+ fused epilogue)
+//
+// A: int8 (or packed int4) activations [Mp, K] row-major, per (row, GROUP-element group) fp32 scales sa [K/GROUP, Mp].
+// B: int8 (or packed int4) weights [N, K] row-major, per-output-channel fp32 scale sw [N].
+// mma.sync m16n8k32 s8 (m16n8k64 s4) with s32 accumulators restarted per group and folded into fp32:
+// accumulators start at 0x4B400000, so the s32 result reinterpreted as float is 1.5*2^23 + sum exactly
+// (|sum| < 2^22 holds for 128-element int8 groups), and the fold is one FADD + one FFMA per element.
+// Tile BM x BN x 128 bytes, 3-stage cp.async pipeline, 8 warps (2 x 4), XOR-swizzled 16-byte chunks.
+#include <cstdint>
+#include <cuda_fp16.h>
+#include <cuda_runtime.h>
+
+namespace {
+
+constexpr int BK = 128;  // bytes of K per stage
+constexpr int STAGES = 3;
+constexpr int THREADS = 256;
+constexpr float MAGIC = 12582912.f;  // 1.5 * 2^23
+constexpr int MAGIC_I = 0x4B400000;
+
+__device__ __forceinline__ uint32_t smem_u32(const void* p) { return (uint32_t)__cvta_generic_to_shared(p); }
+__device__ __forceinline__ void cp_async16(uint32_t dst, const void* src) {
+  asm volatile("cp.async.cg.shared.global [%0], [%1], 16;\n" ::"r"(dst), "l"(src));
+}
+__device__ __forceinline__ void cp_commit() { asm volatile("cp.async.commit_group;\n" ::); }
+template <int N>
+__device__ __forceinline__ void cp_wait() { asm volatile("cp.async.wait_group %0;\n" ::"n"(N)); }
+__device__ __forceinline__ void ldsm_x4(uint32_t addr, uint32_t& r0, uint32_t& r1, uint32_t& r2, uint32_t& r3) {
+  asm volatile("ldmatrix.sync.aligned.m8n8.x4.shared.b16 {%0,%1,%2,%3}, [%4];\n"
+               : "=r"(r0), "=r"(r1), "=r"(r2), "=r"(r3) : "r"(addr));
+}
+template <int BITS>
+__device__ __forceinline__ void mma_int(int* c, const uint32_t* a, const uint32_t* b) {
+  if constexpr (BITS == 8)
+    asm volatile("mma.sync.aligned.m16n8k32.row.col.s32.s8.s8.s32 {%0,%1,%2,%3}, {%4,%5,%6,%7}, {%8,%9}, {%0,%1,%2,%3};\n"
+                 : "+r"(c[0]), "+r"(c[1]), "+r"(c[2]), "+r"(c[3])
+                 : "r"(a[0]), "r"(a[1]), "r"(a[2]), "r"(a[3]), "r"(b[0]), "r"(b[1]));
+  else
+    asm volatile("mma.sync.aligned.m16n8k64.row.col.s32.s4.s4.s32 {%0,%1,%2,%3}, {%4,%5,%6,%7}, {%8,%9}, {%0,%1,%2,%3};\n"
+                 : "+r"(c[0]), "+r"(c[1]), "+r"(c[2]), "+r"(c[3])
+                 : "r"(a[0]), "r"(a[1]), "r"(a[2]), "r"(a[3]), "r"(b[0]), "r"(b[1]));
+}
+
+__device__ __forceinline__ float gelu_tanh(float x) {
+  float u = 0.7978845608028654f * (x + 0.044715f * x * x * x);
+  float t;
+  asm("tanh.approx.f32 %0, %1;" : "=f"(t) : "f"(u));
+  return 0.5f * x * (1.f + t);
+}
+
+enum Epi : int {
+  EPI_F16 = 0,      // out f16 [Mp, N] = acc * sw + bias
+  EPI_RESID = 1,    // x f32 [Mp, N] += acc * sw + bias
+  EPI_GELU_Q8 = 2,  // gelu(acc * sw + bias) -> int8 [Mp, N] with per-(row, 128-col tile) scales [N/128, Mp]
+  EPI_GEGLU_Q8 = 3, // n8 tiles alternate gate/up: gelu(g) * u -> int8 [Mp, N/2], per-(row, 64) scales [N/128, Mp]
+};
+
+struct Args {
+  const int8_t* A; const float* sa; const int8_t* B; const float* sw; const float* bias;
+  void* out; float* out_scale; int Mp, N, K;  // K in elements
+};
+
+// smem: per stage A [BM][128 B] + B [BN][128 B] + sa [GPS][BM] floats
+template <int BITS, int GROUP, int EPI, int BM, int BN>
+__global__ void __launch_bounds__(THREADS, 1) igemm_kernel(Args p) {
+  constexpr int WARPS_M = 2, WARPS_N = 4;
+  constexpr int WM = BM / WARPS_M / 16;  // m16 tiles per warp
+  constexpr int WN = BN / WARPS_N / 8;   // n8 tiles per warp
+  static_assert(WN % 2 == 0, "B ldmatrix.x4 loads n8 tile pairs");
+  constexpr int EPB = 8 / BITS;                  // elements per byte
+  constexpr int KSTEP_B = 32;                    // bytes of K per mma
+  constexpr int GROUP_B = GROUP / EPB;           // bytes per scale group
+  constexpr int KSG = GROUP_B / KSTEP_B;         // mma k-steps per group
+  constexpr int GPS = BK / GROUP_B;              // groups per stage
+  static_assert(KSG >= 1 && GPS >= 1, "group must be 32..128 bytes");
+  constexpr int A_BYTES = BM * BK, B_BYTES = BN * BK, S_BYTES = GPS * BM * 4;
+  constexpr int STAGE_BYTES = A_BYTES + B_BYTES + S_BYTES;
+
+  extern __shared__ __align__(128) uint8_t smem[];
+  const int tid = threadIdx.x, lane = tid & 31, warp = tid >> 5;
+  const int wm = warp / WARPS_N, wn = warp % WARPS_N;
+  const int m0 = blockIdx.y * BM, n0 = blockIdx.x * BN;
+  const int Kb = p.K / EPB;  // bytes per row
+  const int ktiles = Kb / BK;
+
+  const int8_t* Ag = p.A + (size_t)m0 * Kb;
+  const int8_t* Bg = p.B + (size_t)n0 * Kb;
+
+  auto load_stage = [&](int kt, int s) {
+    uint8_t* st = smem + s * STAGE_BYTES;
+    uint32_t a_s = smem_u32(st), b_s = smem_u32(st + A_BYTES), s_s = smem_u32(st + A_BYTES + B_BYTES);
+#pragma unroll
+    for (int i = 0; i < BM * 8 / THREADS; i++) {
+      int c = tid + i * THREADS, r = c >> 3, ch = c & 7;
+      cp_async16(a_s + r * BK + ((ch ^ (r & 7)) << 4), Ag + (size_t)r * Kb + kt * BK + ch * 16);
+    }
+#pragma unroll
+    for (int i = 0; i < BN * 8 / THREADS; i++) {
+      int c = tid + i * THREADS, r = c >> 3, ch = c & 7;
+      cp_async16(b_s + r * BK + ((ch ^ (r & 7)) << 4), Bg + (size_t)r * Kb + kt * BK + ch * 16);
+    }
+    for (int c = tid; c < GPS * BM / 4; c += THREADS) {
+      int g = c / (BM / 4), r4 = c % (BM / 4);
+      cp_async16(s_s + (g * BM + r4 * 4) * 4, p.sa + (size_t)(kt * GPS + g) * p.Mp + m0 + r4 * 4);
+    }
+  };
+
+  float accf[WM][WN][4];
+#pragma unroll
+  for (int i = 0; i < WM; i++)
+#pragma unroll
+    for (int j = 0; j < WN; j++)
+#pragma unroll
+      for (int e = 0; e < 4; e++) accf[i][j][e] = 0.f;
+
+#pragma unroll
+  for (int s = 0; s < STAGES - 1; s++) {
+    if (s < ktiles) load_stage(s, s);
+    cp_commit();
+  }
+
+  // ldmatrix lane addressing (row within a 16-row tile, 16-byte chunk within a 32-byte k-step)
+  const int a_row = lane & 15, a_ch = lane >> 4;
+  const int b_row = (lane & 7) + ((lane >> 4) << 3), b_ch = (lane >> 3) & 1;
+  const int gid = lane >> 2;
+
+  for (int kt = 0; kt < ktiles; kt++) {
+    cp_wait<STAGES - 2>();
+    __syncthreads();
+    {
+      int nk = kt + STAGES - 1;
+      if (nk < ktiles) load_stage(nk, nk % STAGES);
+      cp_commit();
+    }
+    const uint8_t* st = smem + (kt % STAGES) * STAGE_BYTES;
+    const uint32_t a_s = smem_u32(st), b_s = smem_u32(st + A_BYTES);
+    const float* s_s = reinterpret_cast<const float*>(st + A_BYTES + B_BYTES);
+#pragma unroll
+    for (int g = 0; g < GPS; g++) {
+      int acci[WM][WN][4];
+#pragma unroll
+      for (int i = 0; i < WM; i++)
+#pragma unroll
+        for (int j = 0; j < WN; j++)
+#pragma unroll
+          for (int e = 0; e < 4; e++) acci[i][j][e] = MAGIC_I;
+#pragma unroll
+      for (int ks = 0; ks < KSG; ks++) {
+        const int kc = (g * KSG + ks) * 2;  // first 16-byte chunk of this k-step
+        uint32_t af[WM][4], bf[WN][2];
+#pragma unroll
+        for (int i = 0; i < WM; i++) {
+          int r = wm * (BM / WARPS_M) + i * 16 + a_row;
+          ldsm_x4(a_s + r * BK + (((kc + a_ch) ^ (r & 7)) << 4), af[i][0], af[i][1], af[i][2], af[i][3]);
+        }
+#pragma unroll
+        for (int j = 0; j < WN; j += 2) {
+          int r = wn * (BN / WARPS_N) + j * 8 + b_row;
+          ldsm_x4(b_s + r * BK + (((kc + b_ch) ^ (r & 7)) << 4), bf[j][0], bf[j][1], bf[j + 1][0], bf[j + 1][1]);
+        }
+#pragma unroll
+        for (int i = 0; i < WM; i++)
+#pragma unroll
+          for (int j = 0; j < WN; j++) mma_int<BITS>(acci[i][j], af[i], bf[j]);
+      }
+#pragma unroll
+      for (int i = 0; i < WM; i++) {
+        int r = wm * (BM / WARPS_M) + i * 16 + gid;
+        float s0 = s_s[g * BM + r], s1 = s_s[g * BM + r + 8];
+#pragma unroll
+        for (int j = 0; j < WN; j++) {
+          accf[i][j][0] = fmaf(__int_as_float(acci[i][j][0]) - MAGIC, s0, accf[i][j][0]);
+          accf[i][j][1] = fmaf(__int_as_float(acci[i][j][1]) - MAGIC, s0, accf[i][j][1]);
+          accf[i][j][2] = fmaf(__int_as_float(acci[i][j][2]) - MAGIC, s1, accf[i][j][2]);
+          accf[i][j][3] = fmaf(__int_as_float(acci[i][j][3]) - MAGIC, s1, accf[i][j][3]);
+        }
+      }
+    }
+  }
+  cp_wait<0>();
+  __syncthreads();
+
+  // ---------------------------------------------------------------------------------------------- epilogue
+  const int tig = lane & 3;
+  float sw[WN][2], bs[WN][2];
+#pragma unroll
+  for (int j = 0; j < WN; j++) {
+    int c = n0 + wn * (BN / WARPS_N) + j * 8 + tig * 2;
+    sw[j][0] = p.sw[c];
+    sw[j][1] = p.sw[c + 1];
+    bs[j][0] = p.bias ? p.bias[c] : 0.f;
+    bs[j][1] = p.bias ? p.bias[c + 1] : 0.f;
+  }
+  if constexpr (EPI == EPI_F16 || EPI == EPI_RESID) {
+#pragma unroll
+    for (int i = 0; i < WM; i++)
+#pragma unroll
+      for (int h = 0; h < 2; h++) {
+        int r = m0 + wm * (BM / WARPS_M) + i * 16 + gid + h * 8;
+#pragma unroll
+        for (int j = 0; j < WN; j++) {
+          int c = n0 + wn * (BN / WARPS_N) + j * 8 + tig * 2;
+          float v0 = accf[i][j][2 * h] * sw[j][0] + bs[j][0];
+          float v1 = accf[i][j][2 * h + 1] * sw[j][1] + bs[j][1];
+          if constexpr (EPI == EPI_F16) {
+            reinterpret_cast<__half2*>(p.out)[((size_t)r * p.N + c) >> 1] = __floats2half2_rn(v0, v1);
+          } else {
+            float2* x = reinterpret_cast<float2*>(reinterpret_cast<float*>(p.out) + (size_t)r * p.N + c);
+            float2 o = *x;
+            o.x += v0;
+            o.y += v1;
+            *x = o;
+          }
+        }
+      }
+  } else {
+    // quantizing epilogues: per row, absmax over this block's output columns (4 N-warps) -> int8
+    constexpr bool GEGLU = EPI == EPI_GEGLU_Q8;
+    constexpr int OUT_COLS = GEGLU ? BN / 2 : BN;
+    float* red = reinterpret_cast<float*>(smem);  // [BM] row maxima
+    for (int r = tid; r < BM; r += THREADS) red[r] = 0.f;
+    __syncthreads();
+    float v[WM][GEGLU ? WN / 2 : WN][4];
+#pragma unroll
+    for (int i = 0; i < WM; i++)
+#pragma unroll
+      for (int h = 0; h < 2; h++) {
+        float mx = 0.f;
+        if constexpr (GEGLU) {
+#pragma unroll
+          for (int j = 0; j < WN; j += 2)
+#pragma unroll
+            for (int e = 0; e < 2; e++) {
+              float g = accf[i][j][2 * h + e] * sw[j][e] + bs[j][e];
+              float u = accf[i][j + 1][2 * h + e] * sw[j + 1][e] + bs[j + 1][e];
+              float o = gelu_tanh(g) * u;
+              v[i][j / 2][2 * h + e] = o;
+              mx = fmaxf(mx, fabsf(o));
+            }
+        } else {
+#pragma unroll
+          for (int j = 0; j < WN; j++)
+#pragma unroll
+            for (int e = 0; e < 2; e++) {
+              float o = gelu_tanh(accf[i][j][2 * h + e] * sw[j][e] + bs[j][e]);
+              v[i][j][2 * h + e] = o;
+              mx = fmaxf(mx, fabsf(o));
+            }
+        }
+        mx = fmaxf(mx, __shfl_xor_sync(0xffffffff, mx, 1));
+        mx = fmaxf(mx, __shfl_xor_sync(0xffffffff, mx, 2));
+        if (tig == 0) atomicMax(reinterpret_cast<int*>(red) + wm * (BM / WARPS_M) + i * 16 + gid + h * 8, __float_as_int(mx));
+      }
+    __syncthreads();
+    const int ON = GEGLU ? p.N / 2 : p.N;
+#pragma unroll
+    for (int i = 0; i < WM; i++)
+#pragma unroll
+      for (int h = 0; h < 2; h++) {
+        int rl = wm * (BM / WARPS_M) + i * 16 + gid + h * 8, r = m0 + rl;
+        float mx = red[rl];
+        float inv = mx > 0.f ? 127.f / mx : 0.f;
+        if (wn == 0 && tig == 0) p.out_scale[(size_t)blockIdx.x * p.Mp + r] = mx / 127.f;
+#pragma unroll
+        for (int j = 0; j < (GEGLU ? WN / 2 : WN); j++) {
+          int c = blockIdx.x * OUT_COLS + wn * (OUT_COLS / WARPS_N) + j * 8 + tig * 2;
+          int q0 = __float2int_rn(v[i][j][2 * h] * inv), q1 = __float2int_rn(v[i][j][2 * h + 1] * inv);
+          uint16_t pk = (uint16_t)(uint8_t)(int8_t)q0 | ((uint16_t)(uint8_t)(int8_t)q1 << 8);
+          *reinterpret_cast<uint16_t*>(reinterpret_cast<int8_t*>(p.out) + (size_t)r * ON + c) = pk;
+        }
+      }
+  }
+}
+
+template <int BITS, int GROUP, int EPI, int BM, int BN>
+int launch(const Args& a, cudaStream_t st) {
+  constexpr int EPB = 8 / BITS, GPS = BK / (GROUP / EPB);
+  constexpr int smem = STAGES * (BM * BK + BN * BK + GPS * BM * 4);
+  auto k = igemm_kernel<BITS, GROUP, EPI, BM, BN>;
+  static bool init = false;
+  if (!init) {
+    cudaFuncSetAttribute(k, cudaFuncAttributeMaxDynamicSharedMemorySize, smem);
+    init = true;
+  }
+  if (a.Mp % BM || a.N % BN || (a.K / EPB) % BK) return 1;
+  dim3 grid(a.N / BN, a.Mp / BM);
+  k<<<grid, THREADS, smem, st>>>(a);
+  return (int)cudaGetLastError();
+}
+
+// ------------------------------------------------------------------------------------------- norm + quantize
+// One warp per row. mode 0: LayerNorm(w, b), 1: RMSNorm with (1 + w), 2: none (f16 input). Writes int8 and
+// per-(row, GROUP) scales [K/GROUP, Mp]. Input x: f32 [Mp, K] (modes 0/1) or f16 (mode 2). K <= 4096, K % 128 == 0.
+template <int MODE, int GROUP>
+__global__ void norm_quant_kernel(const void* __restrict__ xin, const float* __restrict__ w, const float* __restrict__ b,
+                                  int8_t* __restrict__ out, float* __restrict__ scale, int M, int Mp, int K, float eps) {
+  int row = blockIdx.x * (blockDim.x / 32) + threadIdx.x / 32, lane = threadIdx.x & 31;
+  if (row >= Mp) return;
+  constexpr int MAXV = 4096 / 128;  // float4 per lane
+  float4 v[MAXV];
+  const int nv = K / 128;
+  if (row >= M) {  // padded rows: zeros
+    for (int i = 0; i < nv; i++)
+      reinterpret_cast<int*>(out + (size_t)row * K)[i * 32 + lane] = 0;
+    for (int g = lane; g < K / GROUP; g += 32) scale[(size_t)g * Mp + row] = 0.f;
+    return;
+  }
+  float s = 0.f, s2 = 0.f;
+#pragma unroll
+  for (int i = 0; i < MAXV; i++)
+    if (i < nv) {
+      if (MODE == 2) {
+        const __half2* xr = reinterpret_cast<const __half2*>(reinterpret_cast<const __half*>(xin) + (size_t)row * K);
+        float2 a = __half22float2(xr[(i * 32 + lane) * 2]), c = __half22float2(xr[(i * 32 + lane) * 2 + 1]);
+        v[i] = make_float4(a.x, a.y, c.x, c.y);
+      } else {
+        v[i] = reinterpret_cast<const float4*>(reinterpret_cast<const float*>(xin) + (size_t)row * K)[i * 32 + lane];
+      }
+      s += v[i].x + v[i].y + v[i].z + v[i].w;
+      s2 += v[i].x * v[i].x + v[i].y * v[i].y + v[i].z * v[i].z + v[i].w * v[i].w;
+    }
+#pragma unroll
+  for (int o = 16; o; o >>= 1) {
+    s += __shfl_xor_sync(0xffffffff, s, o);
+    s2 += __shfl_xor_sync(0xffffffff, s2, o);
+  }
+  float mu = 0.f, rs = 1.f;
+  if (MODE == 0) {
+    mu = s / K;
+    rs = rsqrtf(fmaxf(s2 / K - mu * mu, 0.f) + eps);
+  } else if (MODE == 1) {
+    rs = rsqrtf(s2 / K + eps);
+  }
+#pragma unroll
+  for (int i = 0; i < MAXV; i++)
+    if (i < nv && MODE != 2) {
+      int c = (i * 32 + lane) * 4;
+      float4 ww = *reinterpret_cast<const float4*>(w + c);
+      if (MODE == 0) {
+        float4 bb = *reinterpret_cast<const float4*>(b + c);
+        v[i] = make_float4((v[i].x - mu) * rs * ww.x + bb.x, (v[i].y - mu) * rs * ww.y + bb.y,
+                           (v[i].z - mu) * rs * ww.z + bb.z, (v[i].w - mu) * rs * ww.w + bb.w);
+      } else {
+        v[i] = make_float4(v[i].x * rs * (1.f + ww.x), v[i].y * rs * (1.f + ww.y), v[i].z * rs * (1.f + ww.z),
+                           v[i].w * rs * (1.f + ww.w));
+      }
+    }
+  // group g covers float4 indices with (i*32+lane)*4 in [g*GROUP, (g+1)*GROUP): lanes split by GROUP/4
+  constexpr int LPG = GROUP / 4;  // lanes per group within one i
+#pragma unroll
+  for (int i = 0; i < MAXV; i++)
+    if (i < nv) {
+      float mx = fmaxf(fmaxf(fabsf(v[i].x), fabsf(v[i].y)), fmaxf(fabsf(v[i].z), fabsf(v[i].w)));
+#pragma unroll
+      for (int o = 1; o < LPG; o <<= 1) mx = fmaxf(mx, __shfl_xor_sync(0xffffffff, mx, o));
+      float inv = mx > 0.f ? 127.f / mx : 0.f;
+      int g = (i * 32 + lane) * 4 / GROUP;
+      if ((lane % LPG) == 0) scale[(size_t)g * Mp + row] = mx / 127.f;
+      char4 q = make_char4(__float2int_rn(v[i].x * inv), __float2int_rn(v[i].y * inv), __float2int_rn(v[i].z * inv),
+                           __float2int_rn(v[i].w * inv));
+      reinterpret_cast<char4*>(out + (size_t)row * K)[i * 32 + lane] = q;
+    }
+}
+
+}  // namespace
+
+extern "C" {
+
+// bits 8; group 128 or 64; epi as above; tile 0: 128x128
+int pf_igemm(int bits, int group, int epi, const void* A, const float* sa, const void* B, const float* sw,
+             const float* bias, void* out, float* out_scale, int Mp, int N, int K, cudaStream_t st) {
+  Args a{(const int8_t*)A, sa, (const int8_t*)B, sw, bias, out, out_scale, Mp, N, K};
+#define L(BITS, G, E) if (bits == BITS && group == G && epi == E) return launch<BITS, G, E, 128, 128>(a, st);
+  L(8, 128, 0) L(8, 128, 1) L(8, 128, 2) L(8, 128, 3) L(8, 64, 0) L(8, 64, 1) L(8, 64, 2) L(8, 64, 3)
+  L(4, 128, 0) L(4, 128, 1) L(4, 64, 0) L(4, 64, 1)
+#undef L
+  return -1;
+}
+
+int pf_norm_quant(int mode, int group, const void* x, const float* w, const float* b, int8_t* out, float* scale,
+                  int M, int Mp, int K, float eps, cudaStream_t st) {
+  dim3 blk(256), grid((Mp + 7) / 8);
+#define L(MO, G) if (mode == MO && group == G) { norm_quant_kernel<MO, G><<<grid, blk, 0, st>>>(x, w, b, out, scale, M, Mp, K, eps); return (int)cudaGetLastError(); }
+  L(0, 128) L(1, 128) L(2, 128) L(0, 64) L(1, 64) L(2, 64)
+#undef L
+  return -1;
+}
+
+}  // extern "C"
