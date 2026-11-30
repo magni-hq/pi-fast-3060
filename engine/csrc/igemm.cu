@@ -14,7 +14,9 @@
 
 namespace {
 
-constexpr int BK = 128;  // bytes of K per stage
+__device__ __forceinline__ int swz(int r, int ch, int CH) {  // XOR swizzle of 16-byte chunks
+  return CH == 8 ? ch ^ (r & 7) : ch ^ ((r >> 1) & 3);
+}
 constexpr float MAGIC = 12582912.f;  // 1.5 * 2^23
 constexpr int MAGIC_I = 0x4B400000;
 
@@ -122,9 +124,10 @@ struct Args {
 
 // smem: per stage A [BM][128 B] + B [BN][128 B] + sa [GPS][BM] floats
 // Tiles: BM = WARPS_M * 64 rows (2 -> 128 rows, 3 stages; 3 -> 192 rows, 2 stages), BN = 128, 8 or 12 warps.
-template <int BITS, int GROUP, int EPI, int WARPS_M, int STAGES>
+template <int BITS, int GROUP, int EPI, int WARPS_M, int STAGES, int BK>
 __global__ void __launch_bounds__(WARPS_M * 128, 1) igemm_kernel(Args p) {
   constexpr int WARPS_N = 4, BM = WARPS_M * 64, BN = 128, THREADS = WARPS_M * 128;
+  constexpr int CH = BK / 16;  // 16-byte chunks per smem row (8 or 4)
   constexpr int WM = BM / WARPS_M / 16;  // m16 tiles per warp
   constexpr int WN = BN / WARPS_N / 8;   // n8 tiles per warp
   static_assert(WN % 2 == 0, "B ldmatrix.x4 loads n8 tile pairs");
@@ -152,13 +155,13 @@ __global__ void __launch_bounds__(WARPS_M * 128, 1) igemm_kernel(Args p) {
     uint8_t* st = smem + s * STAGE_BYTES;
     uint32_t a_s = smem_u32(st), b_s = smem_u32(st + A_BYTES), s_s = smem_u32(st + A_BYTES + B_BYTES);
 #pragma unroll
-    for (int i = 0; i < BM * 8 / THREADS; i++) {  // = 4
-      int c = tid + i * THREADS, r = c >> 3, ch = c & 7;
-      cp_async16(a_s + r * BK + ((ch ^ (r & 7)) << 4), Ag + (size_t)r * Kb + kt * BK + ch * 16);
+    for (int i = 0; i < BM * CH / THREADS; i++) {
+      int c = tid + i * THREADS, r = c / CH, ch = c % CH;
+      cp_async16(a_s + r * BK + (swz(r, ch, CH) << 4), Ag + (size_t)r * Kb + kt * BK + ch * 16);
     }
-    for (int c = tid; c < BN * 8; c += THREADS) {
-      int r = c >> 3, ch = c & 7;
-      cp_async16(b_s + r * BK + ((ch ^ (r & 7)) << 4), Bg + (size_t)r * Kb + kt * BK + ch * 16);
+    for (int c = tid; c < BN * CH; c += THREADS) {
+      int r = c / CH, ch = c % CH;
+      cp_async16(b_s + r * BK + (swz(r, ch, CH) << 4), Bg + (size_t)r * Kb + kt * BK + ch * 16);
     }
     for (int c = tid; c < GPS * BM / 4; c += THREADS) {
       int g = c / (BM / 4), r4 = c % (BM / 4);
@@ -190,7 +193,9 @@ __global__ void __launch_bounds__(WARPS_M * 128, 1) igemm_kernel(Args p) {
     __syncthreads();
     {
       int nk = kt + STAGES - 1;
+#ifndef NOLOAD
       if (nk < ktiles) load_stage(nk, nk % STAGES);
+#endif
       cp_commit();
     }
     const uint8_t* st = smem + (kt % STAGES) * STAGE_BYTES;
@@ -204,12 +209,12 @@ __global__ void __launch_bounds__(WARPS_M * 128, 1) igemm_kernel(Args p) {
 #pragma unroll
         for (int i = 0; i < WM; i++) {
           int r = wm * (BM / WARPS_M) + i * 16 + a_row;
-          ldsm_x4(a_s + r * BK + (((kc + a_ch) ^ (r & 7)) << 4), af[i][0], af[i][1], af[i][2], af[i][3]);
+          ldsm_x4(a_s + r * BK + (swz(r, kc + a_ch, CH) << 4), af[i][0], af[i][1], af[i][2], af[i][3]);
         }
 #pragma unroll
         for (int j = 0; j < WN; j += 2) {
           int r = wn * (BN / WARPS_N) + j * 8 + b_row;
-          ldsm_x4(b_s + r * BK + (((kc + b_ch) ^ (r & 7)) << 4), bf[j][0], bf[j][1], bf[j + 1][0], bf[j + 1][1]);
+          ldsm_x4(b_s + r * BK + (swz(r, kc + b_ch, CH) << 4), bf[j][0], bf[j][1], bf[j + 1][0], bf[j + 1][1]);
         }
 #pragma unroll
         for (int i = 0; i < WM; i++) {
@@ -219,6 +224,11 @@ __global__ void __launch_bounds__(WARPS_M * 128, 1) igemm_kernel(Args p) {
           for (int j = 0; j < WN; j++) {
             int d[4];
             mma_int_c<BITS>(d, af[i], bf[j], MAGIC_I);
+#ifdef NOFOLD
+            accf[i][j][0] += __int_as_float(d[0]); accf[i][j][1] += __int_as_float(d[1]);
+            accf[i][j][2] += __int_as_float(d[2]); accf[i][j][3] += __int_as_float(d[3]);
+            continue;
+#endif
             accf[i][j][0] = fmaf(__int_as_float(d[0]) - MAGIC, s0, accf[i][j][0]);
             accf[i][j][1] = fmaf(__int_as_float(d[1]) - MAGIC, s0, accf[i][j][1]);
             accf[i][j][2] = fmaf(__int_as_float(d[2]) - MAGIC, s1, accf[i][j][2]);
@@ -244,12 +254,12 @@ __global__ void __launch_bounds__(WARPS_M * 128, 1) igemm_kernel(Args p) {
 #pragma unroll
         for (int i = 0; i < WM; i++) {
           int r = wm * (BM / WARPS_M) + i * 16 + a_row;
-          ldsm_x4(a_s + r * BK + (((kc + a_ch) ^ (r & 7)) << 4), af[i][0], af[i][1], af[i][2], af[i][3]);
+          ldsm_x4(a_s + r * BK + (swz(r, kc + a_ch, CH) << 4), af[i][0], af[i][1], af[i][2], af[i][3]);
         }
 #pragma unroll
         for (int j = 0; j < WN; j += 2) {
           int r = wn * (BN / WARPS_N) + j * 8 + b_row;
-          ldsm_x4(b_s + r * BK + (((kc + b_ch) ^ (r & 7)) << 4), bf[j][0], bf[j][1], bf[j + 1][0], bf[j + 1][1]);
+          ldsm_x4(b_s + r * BK + (swz(r, kc + b_ch, CH) << 4), bf[j][0], bf[j][1], bf[j + 1][0], bf[j + 1][1]);
         }
 #pragma unroll
         for (int i = 0; i < WM; i++)
@@ -410,11 +420,12 @@ __global__ void __launch_bounds__(WARPS_M * 128, 1) igemm_kernel(Args p) {
   }
 }
 
-template <int BITS, int GROUP, int EPI, int WARPS_M, int STAGES>
+template <int BITS, int GROUP, int EPI, int WARPS_M, int STAGES, int BK>
 int launch(const Args& a, cudaStream_t st) {
   constexpr int EPB = 8 / BITS, GPS = BK / (GROUP / EPB), BM = WARPS_M * 64, BN = 128;
   constexpr int smem = STAGES * (BM * BK + BN * BK + GPS * BM * 4);
-  auto k = igemm_kernel<BITS, GROUP, EPI, WARPS_M, STAGES>;
+  static_assert(smem <= 99 * 1024, "smem");
+  auto k = igemm_kernel<BITS, GROUP, EPI, WARPS_M, STAGES, BK>;
   static bool init = false;
   if (!init) {
     cudaFuncSetAttribute(k, cudaFuncAttributeMaxDynamicSharedMemorySize, smem);
@@ -426,17 +437,24 @@ int launch(const Args& a, cudaStream_t st) {
   return (int)cudaGetLastError();
 }
 
+// int4: 64-byte k-tiles, 4 stages; int8: 128-byte k-tiles (3 stages for 128-row tiles, 2 for 192-row tiles)
+template <int BITS, int G, int E>
+int dispatch(const Args& a, cudaStream_t st, bool big) {
+  if constexpr (BITS == 4) return big ? launch<BITS, G, E, 3, 4, 64>(a, st) : launch<BITS, G, E, 2, 4, 64>(a, st);
+  else return big ? launch<BITS, G, E, 3, 2, 128>(a, st) : launch<BITS, G, E, 2, 3, 128>(a, st);
+}
+
 // ------------------------------------------------------------------------------------------- norm + quantize
 // One warp per row. mode 0: LayerNorm(w, b), 1: RMSNorm with (1 + w), 2: none (f16 input). Writes int8 and
 // per-(row, GROUP) scales [K/GROUP, Mp]. Input x: f32 [Mp, K] (modes 0/1) or f16 (mode 2). K <= 4096, K % 128 == 0.
-template <int MODE, int GROUP>
-__global__ void norm_quant_kernel(const void* __restrict__ xin, const float* __restrict__ w, const float* __restrict__ b,
+template <int MODE, int GROUP, int NV>
+__global__ void __launch_bounds__(256) norm_quant_kernel(const void* __restrict__ xin, const float* __restrict__ w, const float* __restrict__ b,
                                   int8_t* __restrict__ out, float* __restrict__ scale, int M, int Mp, int K, float eps) {
   int row = blockIdx.x * (blockDim.x / 32) + threadIdx.x / 32, lane = threadIdx.x & 31;
   if (row >= Mp) return;
-  constexpr int MAXV = 4096 / 128;  // float4 per lane
+  constexpr int MAXV = NV;  // float4 per lane (K / 128)
   float4 v[MAXV];
-  const int nv = K / 128;
+  constexpr int nv = NV;
   if (row >= M) {  // padded rows: zeros
     for (int i = 0; i < nv; i++)
       reinterpret_cast<int*>(out + (size_t)row * K)[i * 32 + lane] = 0;
@@ -502,15 +520,15 @@ __global__ void norm_quant_kernel(const void* __restrict__ xin, const float* __r
 
 // One warp per row: LayerNorm (mode 0) / RMSNorm (mode 1) -> Hadamard-64 per group -> int4 (2 per byte),
 // per-(row, 64) scales [K/64, Mp].
-template <int MODE>
-__global__ void norm_quant4_kernel(const float* __restrict__ xin, const float* __restrict__ w, const float* __restrict__ b,
+template <int MODE, int NV>
+__global__ void __launch_bounds__(256) norm_quant4_kernel(const float* __restrict__ xin, const float* __restrict__ w, const float* __restrict__ b,
                                    uint8_t* __restrict__ out, float* __restrict__ scale, int M, int Mp, int K, int Kp,
                                    float eps) {
   // K: normalized width; Kp >= K: output width (columns [K, Kp) are zero, for 256-element GEMM k-tiles)
   int row = blockIdx.x * (blockDim.x / 32) + threadIdx.x / 32, lane = threadIdx.x & 31;
   if (row >= Mp) return;
-  constexpr int MAXV = 4096 / 128;
-  const int nv = K / 128;
+  constexpr int MAXV = NV;
+  constexpr int nv = NV;
   uint8_t* orow = out + (size_t)row * Kp / 2;
   for (int c = K / 2 + lane * 2; c < Kp / 2; c += 64) *reinterpret_cast<uint16_t*>(orow + c) = 0;
   for (int g = K / 64 + lane; g < Kp / 64; g += 32) scale[(size_t)g * Mp + row] = 0.f;
@@ -569,8 +587,11 @@ extern "C" {
 int pf_norm_quant4(int mode, const float* x, const float* w, const float* b, void* out, float* scale, int M, int Mp,
                    int K, int Kp, float eps, cudaStream_t st) {
   dim3 blk(256), grid((Mp + 7) / 8);
-  if (mode == 0) norm_quant4_kernel<0><<<grid, blk, 0, st>>>(x, w, b, (uint8_t*)out, scale, M, Mp, K, Kp, eps);
-  else norm_quant4_kernel<1><<<grid, blk, 0, st>>>(x, w, b, (uint8_t*)out, scale, M, Mp, K, Kp, eps);
+  if (mode == 0 && K == 1152) norm_quant4_kernel<0, 9><<<grid, blk, 0, st>>>(x, w, b, (uint8_t*)out, scale, M, Mp, K, Kp, eps);
+  else if (mode == 1 && K == 2048) norm_quant4_kernel<1, 16><<<grid, blk, 0, st>>>(x, w, b, (uint8_t*)out, scale, M, Mp, K, Kp, eps);
+  else if (mode == 0 && K == 2048) norm_quant4_kernel<0, 16><<<grid, blk, 0, st>>>(x, w, b, (uint8_t*)out, scale, M, Mp, K, Kp, eps);
+  else if (mode == 1 && K == 1152) norm_quant4_kernel<1, 9><<<grid, blk, 0, st>>>(x, w, b, (uint8_t*)out, scale, M, Mp, K, Kp, eps);
+  else return -1;
   return (int)cudaGetLastError();
 }
 
@@ -580,7 +601,7 @@ int pf_igemm(int bits, int group, int epi, const void* A, const float* sa, const
              const float* bias, void* out, float* out_scale, int Mp, int N, int K, cudaStream_t st) {
   Args a{(const int8_t*)A, sa, (const int8_t*)B, sw, bias, out, out_scale, Mp, N, K};
   const bool big = Mp % 192 == 0;
-#define L(BITS, G, E) if (bits == BITS && group == G && epi == E)     return big ? launch<BITS, G, E, 3, 2>(a, st) : launch<BITS, G, E, 2, (BITS == 4 ? 2 : 3)>(a, st);
+#define L(BITS, G, E) if (bits == BITS && group == G && epi == E) return dispatch<BITS, G, E>(a, st, big);
   L(8, 128, 0) L(8, 128, 1) L(8, 128, 2) L(8, 128, 3) L(8, 64, 0) L(8, 64, 1) L(8, 64, 2) L(8, 64, 3)
   L(4, 64, 0) L(4, 64, 1) L(4, 64, 4) L(4, 64, 5)
 #undef L
@@ -590,8 +611,8 @@ int pf_igemm(int bits, int group, int epi, const void* A, const float* sa, const
 int pf_norm_quant(int mode, int group, const void* x, const float* w, const float* b, int8_t* out, float* scale,
                   int M, int Mp, int K, float eps, cudaStream_t st) {
   dim3 blk(256), grid((Mp + 7) / 8);
-#define L(MO, G) if (mode == MO && group == G) { norm_quant_kernel<MO, G><<<grid, blk, 0, st>>>(x, w, b, out, scale, M, Mp, K, eps); return (int)cudaGetLastError(); }
-  L(0, 128) L(1, 128) L(2, 128) L(0, 64) L(1, 64) L(2, 64)
+#define L(MO, G, NV) if (mode == MO && group == G && K == NV * 128) { norm_quant_kernel<MO, G, NV><<<grid, blk, 0, st>>>(x, w, b, out, scale, M, Mp, K, eps); return (int)cudaGetLastError(); }
+  L(0, 128, 9) L(1, 128, 9) L(2, 128, 9) L(0, 128, 16) L(1, 128, 16) L(2, 128, 16)
 #undef L
   return -1;
 }

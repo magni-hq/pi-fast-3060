@@ -22,6 +22,16 @@ __device__ __forceinline__ void mma16816(float* c, const uint32_t* a, uint32_t b
   asm volatile("mma.sync.aligned.m16n8k16.row.col.f32.f16.f16.f32 {%0,%1,%2,%3}, {%4,%5,%6,%7}, {%8,%9}, {%0,%1,%2,%3};\n"
                : "+f"(c[0]), "+f"(c[1]), "+f"(c[2]), "+f"(c[3]) : "r"(a[0]), "r"(a[1]), "r"(a[2]), "r"(a[3]), "r"(b0), "r"(b1));
 }
+__device__ __forceinline__ void cp_async16(uint32_t dst, const void* src, bool valid = true) {
+  asm volatile("cp.async.cg.shared.global [%0], [%1], 16, %2;\n" ::"r"(dst), "l"(src), "r"(valid ? 16 : 0));
+}
+__device__ __forceinline__ void cp_commit() { asm volatile("cp.async.commit_group;\n" ::); }
+template <int N>
+__device__ __forceinline__ void cp_wait() { asm volatile("cp.async.wait_group %0;\n" ::"n"(N)); }
+__device__ __forceinline__ void mma16816_h(uint32_t* c, const uint32_t* a, uint32_t b0, uint32_t b1) {
+  asm volatile("mma.sync.aligned.m16n8k16.row.col.f16.f16.f16.f16 {%0,%1}, {%2,%3,%4,%5}, {%6,%7}, {%0,%1};\n"
+               : "+r"(c[0]), "+r"(c[1]) : "r"(a[0]), "r"(a[1]), "r"(a[2]), "r"(a[3]), "r"(b0), "r"(b1));
+}
 __device__ __forceinline__ uint32_t pack_h2(float a, float b) {
   __half2 h = __floats2half2_rn(a, b);
   return *reinterpret_cast<uint32_t*>(&h);
@@ -41,16 +51,13 @@ __global__ void __launch_bounds__(256) siglip_attn_kernel(const __half* __restri
   const int tid = threadIdx.x, lane = tid & 31, warp = tid >> 5, gid = lane >> 2, tig = lane & 3;
   const size_t LD = 3456;
   const __half* base = qkv + (size_t)view * 256 * LD;
-  for (int c = tid; c < 256 * 11; c += 256) {  // 11 chunks of 16 B per row (9 data + 2 zero)
+  for (int c = tid; c < 256 * 11; c += 256) {  // 11 chunks of 16 B per row (9 data + 2 zero-filled)
     int r = c / 11, ch = c % 11;
-    uint4 k = make_uint4(0, 0, 0, 0), v = k;
-    if (ch < 9) {
-      k = *reinterpret_cast<const uint4*>(base + r * LD + 1152 + head * VHD + ch * 8);
-      v = *reinterpret_cast<const uint4*>(base + r * LD + 2304 + head * VHD + ch * 8);
-    }
-    *reinterpret_cast<uint4*>(Ks + r * VSTR + ch * 8) = k;
-    *reinterpret_cast<uint4*>(Vs + r * VSTR + ch * 8) = v;
+    bool ok = ch < 9;
+    cp_async16(smem_u32(Ks + r * VSTR + ch * 8), base + r * LD + 1152 + head * VHD + (ok ? ch * 8 : 0), ok);
+    cp_async16(smem_u32(Vs + r * VSTR + ch * 8), base + r * LD + 2304 + head * VHD + (ok ? ch * 8 : 0), ok);
   }
+  cp_commit();
   // Q fragments straight from global, pre-scaled by 1/sqrt(72)
   const int q0 = half * 128 + warp * 16;
   const float qs = 0.11785113019775793f;
@@ -63,6 +70,7 @@ __global__ void __launch_bounds__(256) siglip_attn_kernel(const __half* __restri
       float2 f = d < VHD ? __half22float2(*reinterpret_cast<const __half2*>(base + r * LD + head * VHD + d)) : make_float2(0.f, 0.f);
       qa[kk][e] = pack_h2(f.x * qs, f.y * qs);
     }
+  cp_wait<0>();
   __syncthreads();
   float o[10][4];
 #pragma unroll
@@ -256,6 +264,148 @@ __global__ void __launch_bounds__(256, 1) gemma_attn_kernel(const __half* __rest
   }
 }
 
+// ---------------------------------------------------------------------------------------------- Gemma MQA v2
+// block: 16 query tokens x 8 heads (warp = head), Q fragments in registers, K/V double-buffered in 32-key chunks
+// via cp.async, f16-accumulated Q K^T (q is pre-scaled by 1/16), f32 P V. Output quantized in the epilogue to
+// int8 with per-(row, 128) scales: out_q [rows, 2048], out_s [16, Mp] (the O-projection's input).
+constexpr int G2KC = 32;
+constexpr int G2_SMEM = 2 * 2 * G2KC * GSTR * 2;  // 2 buffers x (K, V)
+
+__global__ void __launch_bounds__(256, 1) gemma_attn2_kernel(const __half* __restrict__ q, const __half* __restrict__ k,
+                                                          const __half* __restrict__ v, int8_t* __restrict__ out_q,
+                                                          float* __restrict__ out_s, int n_keys, int Mp) {
+  extern __shared__ __align__(16) uint8_t smem[];
+  __half* KV = reinterpret_cast<__half*>(smem);  // [2 buf][K | V][G2KC][GSTR]
+  const int tid = threadIdx.x, lane = tid & 31, warp = tid >> 5, gid = lane >> 2, tig = lane & 3;
+  const int t0 = blockIdx.x * 16;
+  auto load = [&](int c, int buf) {
+    __half* Kb = KV + buf * 2 * G2KC * GSTR;
+    __half* Vb = Kb + G2KC * GSTR;
+    for (int i = tid; i < G2KC * 32; i += 256) {
+      int r = i / 32, ch = i % 32, key = c * G2KC + r;
+      bool ok = key < n_keys;
+      cp_async16(smem_u32(Kb + r * GSTR + ch * 8), k + (size_t)(ok ? key : 0) * 256 + ch * 8, ok);
+      cp_async16(smem_u32(Vb + r * GSTR + ch * 8), v + (size_t)(ok ? key : 0) * 256 + ch * 8, ok);
+    }
+    cp_commit();
+  };
+  const int nch = (n_keys + G2KC - 1) / G2KC;
+  load(0, 0);
+  uint32_t qa[16][4];
+  const __half* qr = q + (size_t)t0 * 2048 + warp * 256;
+#pragma unroll
+  for (int kk = 0; kk < 16; kk++)
+#pragma unroll
+    for (int e = 0; e < 4; e++)
+      qa[kk][e] = *reinterpret_cast<const uint32_t*>(qr + (gid + (e & 1) * 8) * 2048 + kk * 16 + tig * 2 + (e >> 1) * 8);
+  float o[32][4];
+#pragma unroll
+  for (int j = 0; j < 32; j++)
+#pragma unroll
+    for (int e = 0; e < 4; e++) o[j][e] = 0.f;
+  float m0 = -INFINITY, m1 = -INFINITY, l0 = 0.f, l1 = 0.f;
+  for (int c = 0; c < nch; c++) {
+    if (c + 1 < nch) load(c + 1, (c + 1) & 1);
+    else cp_commit();
+    cp_wait<1>();
+    __syncthreads();
+    const __half* Ks = KV + (c & 1) * 2 * G2KC * GSTR;
+    const __half* Vs = Ks + G2KC * GSTR;
+    uint32_t sh[4][2] = {{0, 0}, {0, 0}, {0, 0}, {0, 0}};
+#pragma unroll
+    for (int kk = 0; kk < 16; kk += 2)
+#pragma unroll
+      for (int j = 0; j < 4; j++) {
+        uint32_t b[4];
+        ldsm_x4(smem_u32(Ks + (j * 8 + (lane & 7)) * GSTR + kk * 16 + (lane >> 3) * 8), b[0], b[1], b[2], b[3]);
+        mma16816_h(sh[j], qa[kk], b[0], b[1]);
+        mma16816_h(sh[j], qa[kk + 1], b[2], b[3]);
+      }
+    float s[4][4];
+    float mx0 = m0, mx1 = m1;
+#pragma unroll
+    for (int j = 0; j < 4; j++) {
+      float2 a = __half22float2(*reinterpret_cast<__half2*>(&sh[j][0]));
+      float2 bb = __half22float2(*reinterpret_cast<__half2*>(&sh[j][1]));
+      int key = c * G2KC + j * 8 + tig * 2;
+      s[j][0] = key < n_keys ? a.x : -INFINITY;
+      s[j][1] = key + 1 < n_keys ? a.y : -INFINITY;
+      s[j][2] = key < n_keys ? bb.x : -INFINITY;
+      s[j][3] = key + 1 < n_keys ? bb.y : -INFINITY;
+      mx0 = fmaxf(mx0, fmaxf(s[j][0], s[j][1]));
+      mx1 = fmaxf(mx1, fmaxf(s[j][2], s[j][3]));
+    }
+    mx0 = fmaxf(mx0, __shfl_xor_sync(0xffffffff, mx0, 1));
+    mx0 = fmaxf(mx0, __shfl_xor_sync(0xffffffff, mx0, 2));
+    mx1 = fmaxf(mx1, __shfl_xor_sync(0xffffffff, mx1, 1));
+    mx1 = fmaxf(mx1, __shfl_xor_sync(0xffffffff, mx1, 2));
+    float a0 = __expf(m0 - mx0), a1 = __expf(m1 - mx1);
+    m0 = mx0;
+    m1 = mx1;
+    float r0 = 0.f, r1 = 0.f;
+#pragma unroll
+    for (int j = 0; j < 4; j++) {
+      s[j][0] = __expf(s[j][0] - m0); s[j][1] = __expf(s[j][1] - m0);
+      s[j][2] = __expf(s[j][2] - m1); s[j][3] = __expf(s[j][3] - m1);
+      r0 += s[j][0] + s[j][1];
+      r1 += s[j][2] + s[j][3];
+    }
+    l0 = l0 * a0 + r0;
+    l1 = l1 * a1 + r1;
+#pragma unroll
+    for (int j = 0; j < 32; j++) {
+      o[j][0] *= a0; o[j][1] *= a0; o[j][2] *= a1; o[j][3] *= a1;
+    }
+#pragma unroll
+    for (int kk = 0; kk < 2; kk++) {
+      uint32_t pa[4] = {pack_h2(s[2 * kk][0], s[2 * kk][1]), pack_h2(s[2 * kk][2], s[2 * kk][3]),
+                        pack_h2(s[2 * kk + 1][0], s[2 * kk + 1][1]), pack_h2(s[2 * kk + 1][2], s[2 * kk + 1][3])};
+      int key = kk * 16 + (lane & 7) + ((lane >> 3) & 1) * 8;
+#pragma unroll
+      for (int j = 0; j < 32; j += 2) {
+        uint32_t b[4];
+        ldsm_x4_t(smem_u32(Vs + key * GSTR + j * 8 + (lane >> 4) * 8), b[0], b[1], b[2], b[3]);
+        mma16816(o[j], pa, b[0], b[1]);
+        mma16816(o[j + 1], pa, b[2], b[3]);
+      }
+    }
+    __syncthreads();  // buffer (c & 1) is refilled by the next iteration's prefetch
+  }
+  l0 += __shfl_xor_sync(0xffffffff, l0, 1);
+  l0 += __shfl_xor_sync(0xffffffff, l0, 2);
+  l1 += __shfl_xor_sync(0xffffffff, l1, 1);
+  l1 += __shfl_xor_sync(0xffffffff, l1, 2);
+  const float i0 = 1.f / l0, i1 = 1.f / l1;
+  // int8 quantization per (row, 128 dims): dims j*8 + tig*2 + {0,1}, groups j < 16 and j >= 16
+#pragma unroll
+  for (int g = 0; g < 2; g++) {
+    float mx0g = 0.f, mx1g = 0.f;
+#pragma unroll
+    for (int j = g * 16; j < g * 16 + 16; j++) {
+      mx0g = fmaxf(mx0g, fmaxf(fabsf(o[j][0]), fabsf(o[j][1])));
+      mx1g = fmaxf(mx1g, fmaxf(fabsf(o[j][2]), fabsf(o[j][3])));
+    }
+    mx0g = fmaxf(mx0g, __shfl_xor_sync(0xffffffff, mx0g, 1));
+    mx0g = fmaxf(mx0g, __shfl_xor_sync(0xffffffff, mx0g, 2));
+    mx1g = fmaxf(mx1g, __shfl_xor_sync(0xffffffff, mx1g, 1));
+    mx1g = fmaxf(mx1g, __shfl_xor_sync(0xffffffff, mx1g, 2));
+    const float q0 = mx0g > 0.f ? 127.f / mx0g : 0.f, q1 = mx1g > 0.f ? 127.f / mx1g : 0.f;
+    const int r0 = t0 + gid, r1 = t0 + gid + 8;
+#pragma unroll
+    for (int j = g * 16; j < g * 16 + 16; j++) {
+      int d = warp * 256 + j * 8 + tig * 2;
+      char2 c0 = make_char2(__float2int_rn(o[j][0] * q0), __float2int_rn(o[j][1] * q0));
+      char2 c1 = make_char2(__float2int_rn(o[j][2] * q1), __float2int_rn(o[j][3] * q1));
+      *reinterpret_cast<char2*>(out_q + (size_t)r0 * 2048 + d) = c0;
+      *reinterpret_cast<char2*>(out_q + (size_t)r1 * 2048 + d) = c1;
+    }
+    if (tig == 0) {
+      out_s[(size_t)(warp * 2 + g) * Mp + r0] = mx0g * i0 / 127.f;
+      out_s[(size_t)(warp * 2 + g) * Mp + r1] = mx1g * i1 / 127.f;
+    }
+  }
+}
+
 // ---------------------------------------------------------------------------------------------- RoPE
 // qkv f16 [rows, 2560] -> q f16 [rows, 2048] (x 1/16), kc/vc f16 [rows, 256]; cs: float2 [rows][128]
 __global__ void rope_kernel(const __half* __restrict__ qkv, const float2* __restrict__ cs, __half* __restrict__ q,
@@ -303,6 +453,18 @@ int pf_gemma_attn(const void* q, const void* k, const void* v, void* out, int ro
   }
   gemma_attn_kernel<<<(rows + 15) / 16, 256, GEM_SMEM, st>>>((const __half*)q, (const __half*)k, (const __half*)v,
                                                              (__half*)out, n_keys);
+  return (int)cudaGetLastError();
+}
+
+int pf_gemma_attn2(const void* q, const void* k, const void* v, void* out_q, float* out_s, int rows, int n_keys, int Mp,
+                   cudaStream_t st) {
+  static bool init = false;
+  if (!init) {
+    cudaFuncSetAttribute(gemma_attn2_kernel, cudaFuncAttributeMaxDynamicSharedMemorySize, G2_SMEM);
+    init = true;
+  }
+  gemma_attn2_kernel<<<(rows + 15) / 16, 256, G2_SMEM, st>>>((const __half*)q, (const __half*)k, (const __half*)v,
+                                                             (int8_t*)out_q, out_s, n_keys, Mp);
   return (int)cudaGetLastError();
 }
 

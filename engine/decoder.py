@@ -158,7 +158,8 @@ class Decoder:
         self.q = torch.zeros(T, H * HD, dtype=f16, device=dev)
         self.hbuf = torch.zeros(T, FF, dtype=f16, device=dev)
         ks = nb // 4
-        self.part_o = torch.zeros(ks, H, T, HD, dtype=f32, device=dev)
+        self.part_o = torch.zeros(ks, H, T, HD, dtype=f16, device=dev)
+        self.attn = torch.zeros(T, H * HD, dtype=f16, device=dev)
         self.part_ml = torch.zeros(ks, H, T, 2, dtype=f32, device=dev)
         self.xt = torch.zeros(T, 32, dtype=f32, device=dev)
         self.bar = torch.zeros(4, dtype=torch.int32, device=dev)
@@ -215,19 +216,23 @@ class Decoder:
                 out.append((items, cols, kmin, kmax - kmin))
             return out
 
-        o_glob = [((h, nt), nt * 8, nt, 4 * h + kk) for h in range(H) for nt in range(128) for kk in range(4)]
-        d_glob = [((kc, nt), nt * 8, nt, kc * 8 + kk) for kc in range(8) for nt in range(128) for kk in range(8)]
+        # split-K units: O over head quads (K = 1024), down over 1024-wide chunks: 2 and 4 red.adds per output
+        o_glob = [((hq, nt), nt * 8, nt, 16 * hq + kk) for hq in range(2) for nt in range(128) for kk in range(16)]
+        d_glob = [((kc, nt), nt * 8, nt, kc * 16 + kk) for kc in range(4) for nt in range(128) for kk in range(16)]
         o_cnt = counts(len(o_glob) // SST, 0)
         d_cnt = counts(len(d_glob) // SST, (len(o_glob) // SST) % nb)
-        plans["o"] = stage_split(o_glob, 4, o_cnt)
-        plans["d"] = stage_split(d_glob, 8, d_cnt)
+        plans["o"] = stage_split(o_glob, 16, o_cnt)
+        plans["d"] = stage_split(d_glob, 16, d_cnt)
         order = ["qkv", "o", "gu", "d"]
         tile_col, pinfo, stages_step = [], [], []
         for b in range(nb):
             tot = 0
             for name in order:
                 items, cols, kfirst, nk = plans[name][b]
-                assert len(items) % SST == 0 and len(cols) <= 48 and nk <= 16, (name, b, len(items), len(cols), nk)
+                assert len(items) % SST == 0 and nk <= 32, (name, b, len(items), len(cols), nk)
+                for s0 in range(0, len(items), SST):  # the kernel relies on exactly two 16-slab tiles per stage
+                    tl = [it[0] for it in items[s0:s0 + SST]]
+                    assert len(set(tl[:16])) == 1 and len(set(tl[16:])) == 1, (name, b, s0)
                 pinfo += [len(items) // SST, 0, len(cols), len(tile_col), kfirst, nk]
                 tile_col += cols
                 tot += len(items) // SST
@@ -242,7 +247,8 @@ class Decoder:
                     rows = torch.tensor([r for _, _, r, _ in items], device="cuda")
                     ks = torch.tensor([k for _, _, _, k in items], device="cuda")
                     sl = slabs[name][i][rows, ks].reshape(-1, SST, SLAB).reshape(-1, SST * SLAB)
-                    meta = torch.tensor([(tl << 16) | k64 for tl, k64, _, _ in items], dtype=torch.int32,
+                    cols = plans[name][b][1]  # meta = (output column of the item's tile << 16) | k64
+                    meta = torch.tensor([(cols[tl] << 16) | k64 for tl, k64, _, _ in items], dtype=torch.int32,
                                         device="cuda").view(torch.uint8).reshape(-1, SST * 4)
                     chunks.append(torch.cat([sl, meta], 1).reshape(-1))
                     off += len(items) * (SLAB + 4)
@@ -272,7 +278,7 @@ class Decoder:
         fields = [ptr(self.wstream), ptr(self.wbase), ptr(self.stages_step), ptr(self.pinfo), ptr(self.meta),
                   ptr(self.tile_col), ptr(self.mod), ptr(self.rope_cs), ptr(self.w_in), ptr(self.b_in),
                   ptr(self.w_out), ptr(self.b_out), ptr(self.kc), ptr(self.vc), ptr(self.x), ptr(self.q),
-                  ptr(self.hbuf), ptr(self.part_o), ptr(self.part_ml), ptr(self.xt), ptr(self.bar), ptr(self.prof)]
+                  ptr(self.hbuf), ptr(self.part_o), ptr(self.part_ml), ptr(self.attn), ptr(self.xt), ptr(self.bar), ptr(self.prof)]
 
         class Params(ctypes.Structure):
             _fields_ = [(f"p{i}", P) for i in range(len(fields))] + [

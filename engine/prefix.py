@@ -200,9 +200,8 @@ class Prefix:
                                    st), "rope")
             if i == L - 1:
                 break
-            check(self.lib.pf_gemma_attn(ptr(self.q), ptr(self.kc[i]), ptr(self.vc[i]), ptr(self.att), mp, self.n_keys,
-                                         st), "gemma_attn")
-            norm_quant(2, self.att, None, None, self.a, self.a_s, n)
+            check(self.lib.pf_gemma_attn2(ptr(self.q), ptr(self.kc[i]), ptr(self.vc[i]), ptr(self.a), ptr(self.a_s), n,
+                                          self.n_keys, mp, st), "gemma_attn2")  # writes the O-proj int8 input
             w["o"](self.a, self.a_s, self.x, EPI_RESID)
             norm_quant4(1, self.x, w["ln_post"], None, self.a4, self.a4s, n)
             w["gu"](self.a4, self.a4s, self.h, EPI_GEGLU_Q4, out_scale=self.hs)
