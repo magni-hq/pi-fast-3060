@@ -15,8 +15,6 @@
 namespace {
 
 constexpr int BK = 128;  // bytes of K per stage
-constexpr int STAGES = 3;
-constexpr int THREADS = 256;
 constexpr float MAGIC = 12582912.f;  // 1.5 * 2^23
 constexpr int MAGIC_I = 0x4B400000;
 
@@ -63,9 +61,10 @@ struct Args {
 };
 
 // smem: per stage A [BM][128 B] + B [BN][128 B] + sa [GPS][BM] floats
-template <int BITS, int GROUP, int EPI, int BM, int BN>
-__global__ void __launch_bounds__(THREADS, 1) igemm_kernel(Args p) {
-  constexpr int WARPS_M = 2, WARPS_N = 4;
+// Tiles: BM = WARPS_M * 64 rows (2 -> 128 rows, 3 stages; 3 -> 192 rows, 2 stages), BN = 128, 8 or 12 warps.
+template <int BITS, int GROUP, int EPI, int WARPS_M, int STAGES>
+__global__ void __launch_bounds__(WARPS_M * 128, 1) igemm_kernel(Args p) {
+  constexpr int WARPS_N = 4, BM = WARPS_M * 64, BN = 128, THREADS = WARPS_M * 128;
   constexpr int WM = BM / WARPS_M / 16;  // m16 tiles per warp
   constexpr int WN = BN / WARPS_N / 8;   // n8 tiles per warp
   static_assert(WN % 2 == 0, "B ldmatrix.x4 loads n8 tile pairs");
@@ -81,7 +80,8 @@ __global__ void __launch_bounds__(THREADS, 1) igemm_kernel(Args p) {
   extern __shared__ __align__(128) uint8_t smem[];
   const int tid = threadIdx.x, lane = tid & 31, warp = tid >> 5;
   const int wm = warp / WARPS_N, wn = warp % WARPS_N;
-  const int m0 = blockIdx.y * BM, n0 = blockIdx.x * BN;
+  const int ntile = blockIdx.y;  // M-fastest raster: the M tiles of one weight tile run together (L2 reuse)
+  const int m0 = blockIdx.x * BM, n0 = ntile * BN;
   const int Kb = p.K / EPB;  // bytes per row
   const int ktiles = Kb / BK;
 
@@ -92,13 +92,12 @@ __global__ void __launch_bounds__(THREADS, 1) igemm_kernel(Args p) {
     uint8_t* st = smem + s * STAGE_BYTES;
     uint32_t a_s = smem_u32(st), b_s = smem_u32(st + A_BYTES), s_s = smem_u32(st + A_BYTES + B_BYTES);
 #pragma unroll
-    for (int i = 0; i < BM * 8 / THREADS; i++) {
+    for (int i = 0; i < BM * 8 / THREADS; i++) {  // = 4
       int c = tid + i * THREADS, r = c >> 3, ch = c & 7;
       cp_async16(a_s + r * BK + ((ch ^ (r & 7)) << 4), Ag + (size_t)r * Kb + kt * BK + ch * 16);
     }
-#pragma unroll
-    for (int i = 0; i < BN * 8 / THREADS; i++) {
-      int c = tid + i * THREADS, r = c >> 3, ch = c & 7;
+    for (int c = tid; c < BN * 8; c += THREADS) {
+      int r = c >> 3, ch = c & 7;
       cp_async16(b_s + r * BK + ((ch ^ (r & 7)) << 4), Bg + (size_t)r * Kb + kt * BK + ch * 16);
     }
     for (int c = tid; c < GPS * BM / 4; c += THREADS) {
@@ -262,10 +261,10 @@ __global__ void __launch_bounds__(THREADS, 1) igemm_kernel(Args p) {
         int rl = wm * (BM / WARPS_M) + i * 16 + gid + h * 8, r = m0 + rl;
         float mx = red[rl];
         float inv = mx > 0.f ? 127.f / mx : 0.f;
-        if (wn == 0 && tig == 0) p.out_scale[(size_t)blockIdx.x * p.Mp + r] = mx / 127.f;
+        if (wn == 0 && tig == 0) p.out_scale[(size_t)ntile * p.Mp + r] = mx / 127.f;
 #pragma unroll
         for (int j = 0; j < (GEGLU ? WN / 2 : WN); j++) {
-          int c = blockIdx.x * OUT_COLS + wn * (OUT_COLS / WARPS_N) + j * 8 + tig * 2;
+          int c = ntile * OUT_COLS + wn * (OUT_COLS / WARPS_N) + j * 8 + tig * 2;
           int q0 = __float2int_rn(v[i][j][2 * h] * inv), q1 = __float2int_rn(v[i][j][2 * h + 1] * inv);
           uint16_t pk = (uint16_t)(uint8_t)(int8_t)q0 | ((uint16_t)(uint8_t)(int8_t)q1 << 8);
           *reinterpret_cast<uint16_t*>(reinterpret_cast<int8_t*>(p.out) + (size_t)r * ON + c) = pk;
@@ -274,19 +273,19 @@ __global__ void __launch_bounds__(THREADS, 1) igemm_kernel(Args p) {
   }
 }
 
-template <int BITS, int GROUP, int EPI, int BM, int BN>
+template <int BITS, int GROUP, int EPI, int WARPS_M, int STAGES>
 int launch(const Args& a, cudaStream_t st) {
-  constexpr int EPB = 8 / BITS, GPS = BK / (GROUP / EPB);
+  constexpr int EPB = 8 / BITS, GPS = BK / (GROUP / EPB), BM = WARPS_M * 64, BN = 128;
   constexpr int smem = STAGES * (BM * BK + BN * BK + GPS * BM * 4);
-  auto k = igemm_kernel<BITS, GROUP, EPI, BM, BN>;
+  auto k = igemm_kernel<BITS, GROUP, EPI, WARPS_M, STAGES>;
   static bool init = false;
   if (!init) {
     cudaFuncSetAttribute(k, cudaFuncAttributeMaxDynamicSharedMemorySize, smem);
     init = true;
   }
   if (a.Mp % BM || a.N % BN || (a.K / EPB) % BK) return 1;
-  dim3 grid(a.N / BN, a.Mp / BM);
-  k<<<grid, THREADS, smem, st>>>(a);
+  dim3 grid(a.Mp / BM, a.N / BN);
+  k<<<grid, WARPS_M * 128, smem, st>>>(a);
   return (int)cudaGetLastError();
 }
 
@@ -368,11 +367,12 @@ __global__ void norm_quant_kernel(const void* __restrict__ xin, const float* __r
 
 extern "C" {
 
-// bits 8; group 128 or 64; epi as above; tile 0: 128x128
+// bits 8 (4: f16/resid only); group 128 or 64; epi as above; 192-row tiles when Mp % 192 == 0, else 128
 int pf_igemm(int bits, int group, int epi, const void* A, const float* sa, const void* B, const float* sw,
              const float* bias, void* out, float* out_scale, int Mp, int N, int K, cudaStream_t st) {
   Args a{(const int8_t*)A, sa, (const int8_t*)B, sw, bias, out, out_scale, Mp, N, K};
-#define L(BITS, G, E) if (bits == BITS && group == G && epi == E) return launch<BITS, G, E, 128, 128>(a, st);
+  const bool big = Mp % 192 == 0;
+#define L(BITS, G, E) if (bits == BITS && group == G && epi == E)     return big ? launch<BITS, G, E, 3, 2>(a, st) : launch<BITS, G, E, 2, 3>(a, st);
   L(8, 128, 0) L(8, 128, 1) L(8, 128, 2) L(8, 128, 3) L(8, 64, 0) L(8, 64, 1) L(8, 64, 2) L(8, 64, 3)
   L(4, 128, 0) L(4, 128, 1) L(4, 64, 0) L(4, 64, 1)
 #undef L

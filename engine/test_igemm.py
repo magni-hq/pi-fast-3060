@@ -21,8 +21,8 @@ def bench(fn, it=50):
 def main():
     torch.manual_seed(0)
     dev = "cuda"
-    for (m, n, k, group) in [(525, 2560, 2048, 128), (512, 1152, 4352, 128), (525, 2048, 16384, 64)]:
-        mp = (m + 127) // 128 * 128
+    for (m, n, k, group) in [(525, 2560, 2048, 128), (512, 1152, 4352, 128), (512, 3456, 1152, 128), (525, 2048, 16384, 64), (525, 32768, 2048, 128)]:
+        mp = (m + 191) // 192 * 192 if m % 128 else m
         x = torch.randn(m, k, device=dev) * (1 + 3 * (torch.rand(k, device=dev) > 0.98))
         w = torch.randn(n, k, device=dev) * 0.02
         aq, as_ = quant_act_int8(x, group, mp)
@@ -41,8 +41,9 @@ def main():
         igemm(aq, as_, wq, ws, xr, EPI_RESID, bias=bias, group=group)
         print(f"resid max err {((xr - x0)[:m] - ref[:m]).abs().max().item():.2e}")
     # quantizing epilogues
-    m, mp, k = 512, 512, 1152
-    for epi, n in [(EPI_GELU_Q8, 4352), (EPI_GEGLU_Q8, 4096)]:
+    k = 1152
+    for m, mp, epi, n in [(512, 512, EPI_GELU_Q8, 4352), (512, 512, EPI_GEGLU_Q8, 4096),
+                          (525, 576, EPI_GELU_Q8, 4352), (525, 576, EPI_GEGLU_Q8, 4096)]:
         x = torch.randn(m, k, device=dev)
         w = torch.randn(n, k, device=dev) * 0.05
         bias = torch.randn(n, device=dev) * 0.1

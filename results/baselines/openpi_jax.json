@@ -1,0 +1,20 @@
+{
+  "meta": {
+    "config": "pi05_libero",
+    "ckpt": "/workspace/ckpt/pi05_libero",
+    "backend": "jax"
+  },
+  "stats": [
+    {
+      "name": "openpi-jax:pi05_libero",
+      "scope": "e2e",
+      "n": 1000,
+      "p50_ms": 406.8225766532123,
+      "p90_ms": 428.29136550426483,
+      "p99_ms": 434.99960470944643,
+      "mean_ms": 409.40498067531735,
+      "min_ms": 397.87663985043764,
+      "max_ms": 436.8827808648348
+    }
+  ]
+}

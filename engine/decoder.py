@@ -20,6 +20,7 @@ D, L, H, HD, FF, T = 1024, 18, 8, 256, 4096, 10
 NNORM = 2 * L + 1
 GROUP = 64
 SLAB = 272
+SST = 32  # slabs per ring stage
 
 
 def timesteps(nsteps: int) -> list[torch.Tensor]:
@@ -163,6 +164,7 @@ class Decoder:
         self.bar = torch.zeros(4, dtype=torch.int32, device=dev)
         self.rope_cs = torch.zeros(T, 128, 2, dtype=f32, device=dev)
         self.n_valid = 0
+        self.prof = None  # set to an int64 tensor [nsteps * (1 + 5 L)] to record phase timestamps
 
     def _build_stream(self, slabs):
         nb = self.nb
@@ -193,12 +195,15 @@ class Decoder:
             pl.append((items, cols, 0, 16))
         plans["gu"] = pl
 
-        def stage_split(glob, kper):  # glob: [(tile_key, col, src_row, k64)] ; contiguous stages per block
-            nst = len(glob) // 8
-            out = []
+        def counts(total, offset):  # stages per block, extras starting at block `offset` (complementary splits)
+            q, r = divmod(total, nb)
+            return [q + (1 if (b - offset) % nb < r else 0) for b in range(nb)]
+
+        def stage_split(glob, kper, cnt):  # glob: [(tile_key, col, src_row, k64)]; contiguous stages per block
+            out, s0 = [], 0
             for b in range(nb):
-                s0, s1 = _split(nst, nb, b)
-                seg = glob[s0 * 8: s1 * 8]
+                seg = glob[s0 * SST: (s0 + cnt[b]) * SST]
+                s0 += cnt[b]
                 keys, cols, items = {}, [], []
                 for key, col, row, k64 in seg:
                     if key not in keys:
@@ -210,23 +215,24 @@ class Decoder:
                 out.append((items, cols, kmin, kmax - kmin))
             return out
 
-        plans["o"] = stage_split([((h, nt), nt * 8, nt, 4 * h + kk) for h in range(H) for nt in range(128)
-                                  for kk in range(4)], 4)
-        plans["d"] = stage_split([((kc, nt), nt * 8, nt, kc * 8 + kk) for kc in range(8) for nt in range(128)
-                                  for kk in range(8)], 8)
+        o_glob = [((h, nt), nt * 8, nt, 4 * h + kk) for h in range(H) for nt in range(128) for kk in range(4)]
+        d_glob = [((kc, nt), nt * 8, nt, kc * 8 + kk) for kc in range(8) for nt in range(128) for kk in range(8)]
+        o_cnt = counts(len(o_glob) // SST, 0)
+        d_cnt = counts(len(d_glob) // SST, (len(o_glob) // SST) % nb)
+        plans["o"] = stage_split(o_glob, 4, o_cnt)
+        plans["d"] = stage_split(d_glob, 8, d_cnt)
         order = ["qkv", "o", "gu", "d"]
-        meta, tile_col, pinfo, stages_step = [], [], [], []
+        tile_col, pinfo, stages_step = [], [], []
         for b in range(nb):
             tot = 0
             for name in order:
                 items, cols, kfirst, nk = plans[name][b]
-                assert len(items) % 8 == 0 and len(cols) <= 48 and nk <= 16, (name, b, len(items), len(cols), nk)
-                pinfo += [len(items) // 8, len(meta), len(cols), len(tile_col), kfirst, nk]
-                meta += [(tl << 16) | k64 for tl, k64, _, _ in items]
+                assert len(items) % SST == 0 and len(cols) <= 48 and nk <= 16, (name, b, len(items), len(cols), nk)
+                pinfo += [len(items) // SST, 0, len(cols), len(tile_col), kfirst, nk]
                 tile_col += cols
-                tot += len(items) // 8
+                tot += len(items) // SST
             stages_step.append(tot * L)
-        # weight stream: per block, per layer, phases in order, slabs in item order
+        # weight stream: per block, per layer, phases in order; each stage = 32 slabs + 32 int32 metas
         chunks, wbase, off = [], [], 0
         for b in range(nb):
             wbase.append(off)
@@ -235,13 +241,16 @@ class Decoder:
                     items = plans[name][b][0]
                     rows = torch.tensor([r for _, _, r, _ in items], device="cuda")
                     ks = torch.tensor([k for _, _, _, k in items], device="cuda")
-                    chunks.append(slabs[name][i][rows, ks].reshape(-1))
-                    off += len(items) * SLAB
+                    sl = slabs[name][i][rows, ks].reshape(-1, SST, SLAB).reshape(-1, SST * SLAB)
+                    meta = torch.tensor([(tl << 16) | k64 for tl, k64, _, _ in items], dtype=torch.int32,
+                                        device="cuda").view(torch.uint8).reshape(-1, SST * 4)
+                    chunks.append(torch.cat([sl, meta], 1).reshape(-1))
+                    off += len(items) * (SLAB + 4)
         self.wstream = torch.cat(chunks)
         self.wbase = torch.tensor(wbase, dtype=torch.int64, device="cuda")
         self.stages_step = torch.tensor(stages_step, dtype=torch.int32, device="cuda")
         self.pinfo = torch.tensor(pinfo, dtype=torch.int32, device="cuda")
-        self.meta = torch.tensor(meta, dtype=torch.int32, device="cuda")
+        self.meta = torch.zeros(1, dtype=torch.int32, device="cuda")
         self.tile_col = torch.tensor(tile_col, dtype=torch.int32, device="cuda")
         self.stream_bytes = off
 
@@ -263,7 +272,7 @@ class Decoder:
         fields = [ptr(self.wstream), ptr(self.wbase), ptr(self.stages_step), ptr(self.pinfo), ptr(self.meta),
                   ptr(self.tile_col), ptr(self.mod), ptr(self.rope_cs), ptr(self.w_in), ptr(self.b_in),
                   ptr(self.w_out), ptr(self.b_out), ptr(self.kc), ptr(self.vc), ptr(self.x), ptr(self.q),
-                  ptr(self.hbuf), ptr(self.part_o), ptr(self.part_ml), ptr(self.xt), ptr(self.bar)]
+                  ptr(self.hbuf), ptr(self.part_o), ptr(self.part_ml), ptr(self.xt), ptr(self.bar), ptr(self.prof)]
 
         class Params(ctypes.Structure):
             _fields_ = [(f"p{i}", P) for i in range(len(fields))] + [

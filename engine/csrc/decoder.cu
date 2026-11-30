@@ -22,10 +22,12 @@ namespace {
 constexpr int D = 1024, H = 8, HD = 256, FF = 4096, L = 18, T = 10;
 constexpr int THREADS = 256, NWARP = 8;
 constexpr int SLAB = 272;              // 256 B packed int4 (32 lanes x 8 B) + 8 cols x f16 scale
-constexpr int STAGE = NWARP * SLAB;    // 2176 B
-constexpr int STAGE_CH = STAGE / 16;   // 136 16-byte chunks
-constexpr int RS = 21;                 // ring stages
-constexpr int RING = RS * STAGE;       // 45,696 B
+constexpr int SPW = 4;                 // slabs per warp per stage (consecutive items)
+constexpr int SSLABS = NWARP * SPW;    // 32 slabs per stage
+constexpr int STAGE = SSLABS * SLAB + SSLABS * 4;  // + one int32 meta per slab = 8832 B
+constexpr int STAGE_CH = STAGE / 16;   // 552 16-byte chunks
+constexpr int RS = 5;                  // ring stages
+constexpr int RING = RS * STAGE;       // 44,160 B
 constexpr int ACT_K = 1024;            // activation columns held in smem
 constexpr int ACT_STRIDE = ACT_K * 2 + 16;  // bytes per activation row (bank-conflict-free ldmatrix)
 constexpr int MAXT = 48;               // local output tiles per phase
@@ -69,6 +71,7 @@ struct Params {
   float* part_ml;           // [KS][H][T][2]
   float* xt;                // [T][32] in/out
   unsigned* bar;            // grid barrier counter (zeroed before launch)
+  unsigned long long* prof; // optional: block 0 writes %globaltimer at every phase boundary
   int n_valid, nk_max, nsteps;
   float dt;
 };
@@ -107,6 +110,15 @@ __device__ __forceinline__ float gelu_tanh(float x) {
   return 0.5f * x * (1.f + tanhf(u));
 }
 
+__device__ __forceinline__ void stamp(unsigned long long* prof, int& n) {
+  if (prof && blockIdx.x == 0 && threadIdx.x == 0) {
+    unsigned long long t;
+    asm volatile("mov.u64 %0, %%globaltimer;" : "=l"(t));
+    prof[n] = t;
+  }
+  n++;
+}
+
 __device__ __forceinline__ void grid_sync(unsigned* bar, unsigned& target) {
   __syncthreads();
   target += gridDim.x;
@@ -122,15 +134,17 @@ __device__ __forceinline__ void grid_sync(unsigned* bar, unsigned& target) {
 
 struct Ring {
   uint8_t* smem;
-  const uint8_t* src;  // this block's stream
-  long long per_step;  // stages per step
-  long long issued, consumed, total;
+  const uint8_t* src;  // this block's stream (one step; repeats every step)
+  int step_bytes, off, slot_in, slot_out, remaining;
   __device__ void issue() {
-    if (issued < total) {
-      const uint8_t* s = src + (issued % per_step) * STAGE;
-      uint32_t d = smem_u32(smem + (issued % RS) * STAGE);
+    if (remaining > 0) {
+      const uint8_t* s = src + off;
+      uint32_t d = smem_u32(smem + slot_in * STAGE);
       for (int c = threadIdx.x; c < STAGE_CH; c += THREADS) cp_async16(d + c * 16, s + c * 16);
-      issued++;
+      off += STAGE;
+      if (off == step_bytes) off = 0;
+      slot_in = slot_in + 1 == RS ? 0 : slot_in + 1;
+      remaining--;
     }
     cp_commit();
   }
@@ -138,7 +152,9 @@ struct Ring {
     cp_wait<RS - 2>();
     __syncthreads();
     issue();
-    return smem + (consumed++ % RS) * STAGE;
+    const uint8_t* r = smem + slot_out * STAGE;
+    slot_out = slot_out + 1 == RS ? 0 : slot_out + 1;
+    return r;
   }
 };
 
@@ -150,38 +166,56 @@ __device__ __forceinline__ uint32_t zero16() {
 
 // ------------------------------------------------------------------------------------------ weighted phase
 // Consumes pi.stages stages. act: [T][ACT_STRIDE] f16 holding k64 groups [kfirst, kfirst + nk). acc: [MAXT][T][8].
-__device__ void run_gemm(Ring& ring, const PhaseInfo& pi, const int* meta, const uint8_t* act, float* acc) {
+__device__ __forceinline__ void flush_tile(float* acc, int tl, const float (&c)[2][4], int gid, int tig) {
+  float* o = acc + tl * (T * 8);
+  atomicAdd(o + gid * 8 + tig * 2, c[0][0] + c[1][0]);
+  atomicAdd(o + gid * 8 + tig * 2 + 1, c[0][1] + c[1][1]);
+  if (gid + 8 < T) {
+    atomicAdd(o + (gid + 8) * 8 + tig * 2, c[0][2] + c[1][2]);
+    atomicAdd(o + (gid + 8) * 8 + tig * 2 + 1, c[0][3] + c[1][3]);
+  }
+}
+
+// Each warp takes SPW consecutive slabs of every stage (usually one output tile), accumulates them in registers
+// and adds the 16x8 partial into the block's shared tile accumulator once per tile.
+__device__ void run_gemm(Ring& ring, const PhaseInfo& pi, const uint8_t* act, float* acc) {
   const int lane = threadIdx.x & 31, warp = threadIdx.x >> 5;
   const int gid = lane >> 2, tig = lane & 3;
   const int arow = lane & 15, ach = lane >> 4;
-  const uint32_t a_base = arow < T ? smem_u32(act + arow * ACT_STRIDE + ach * 16) : zero16();
   const bool a_zero = arow >= T;
+  const uint32_t a_base = a_zero ? zero16() : smem_u32(act + arow * ACT_STRIDE + ach * 16);
   for (int st = 0; st < pi.stages; st++) {
     const uint8_t* stage = ring.acquire();
-    int m = meta[pi.meta_off + st * NWARP + warp];
-    if (m < 0) continue;
-    int tl = m >> 16, k64 = (m & 0xffff) - pi.kfirst;
-    const uint8_t* slab = stage + warp * SLAB;
-    uint2 wv = *reinterpret_cast<const uint2*>(slab + lane * 8);
-    __half s1 = reinterpret_cast<const __half*>(slab + 256)[gid];
-    __half2 s = __half2(s1, s1);
-    float c[4] = {0.f, 0.f, 0.f, 0.f};
+    const int* meta = reinterpret_cast<const int*>(stage + SSLABS * SLAB) + warp * SPW;
+    float c[2][4] = {{0.f, 0.f, 0.f, 0.f}, {0.f, 0.f, 0.f, 0.f}};
+    int cur = -1;
 #pragma unroll
-    for (int j = 0; j < 4; j++) {
-      uint32_t a[4];
-      uint32_t addr = a_zero ? a_base : a_base + (k64 * 64 + j * 16) * 2;
-      ldsm_x4(addr, a[0], a[1], a[2], a[3]);
-      uint32_t w = j < 2 ? wv.x : wv.y;
-      int sh = (j & 1) * 8;
-      mma16816(c, a, deq2(w, sh, s), deq2(w, sh + 4, s));
+    for (int j = 0; j < SPW; j++) {
+      int m = meta[j];
+      if (m < 0) continue;
+      int tl = m >> 16, k64 = (m & 0xffff) - pi.kfirst;
+      if (tl != cur) {
+        if (cur >= 0) {
+          flush_tile(acc, cur, c, gid, tig);
+#pragma unroll
+          for (int e = 0; e < 4; e++) c[0][e] = c[1][e] = 0.f;
+        }
+        cur = tl;
+      }
+      const uint8_t* slab = stage + (warp * SPW + j) * SLAB;
+      uint2 wv = *reinterpret_cast<const uint2*>(slab + lane * 8);
+      __half s1 = reinterpret_cast<const __half*>(slab + 256)[gid];
+      __half2 s = __half2(s1, s1);
+#pragma unroll
+      for (int q = 0; q < 4; q++) {
+        uint32_t a[4];
+        ldsm_x4(a_zero ? a_base : a_base + (k64 * 64 + q * 16) * 2, a[0], a[1], a[2], a[3]);
+        uint32_t w = q < 2 ? wv.x : wv.y;
+        int sh = (q & 1) * 8;
+        mma16816(c[q & 1], a, deq2(w, sh, s), deq2(w, sh + 4, s));
+      }
     }
-    float* o = acc + tl * (T * 8);
-    atomicAdd(o + gid * 8 + tig * 2, c[0]);
-    atomicAdd(o + gid * 8 + tig * 2 + 1, c[1]);
-    if (gid + 8 < T) {
-      atomicAdd(o + (gid + 8) * 8 + tig * 2, c[2]);
-      atomicAdd(o + (gid + 8) * 8 + tig * 2 + 1, c[3]);
-    }
+    if (cur >= 0) flush_tile(acc, cur, c, gid, tig);
   }
   __syncthreads();
 }
@@ -352,21 +386,38 @@ __device__ void attention(const Params& p, int layer, int hp, int ks, int KS, ui
   }
 }
 
-// act <- combined attention output of heads [h0, h0 + nh) at column offsets (h - h0) * 256
+// act <- combined attention output of heads [h0, h0 + nh) at column offsets (h - h0) * 256. Warp per (head, token);
+// lane ks < KS holds split ks's (m, l); every lane owns 8 output dims.
 __device__ void fill_attn(const Params& p, int h0, int nh, int KS, uint8_t* act) {
-  for (int e = threadIdx.x; e < nh * T * HD; e += THREADS) {
-    int h = h0 + e / (T * HD), t = (e / HD) % T, d = e % HD;
-    float M = -INFINITY;
-    for (int ks = 0; ks < KS; ks++) M = fmaxf(M, __ldcg(p.part_ml + (((size_t)ks * H + h) * T + t) * 2));
-    float num = 0.f, den = 0.f;
-    for (int ks = 0; ks < KS; ks++) {
-      float m = __ldcg(p.part_ml + (((size_t)ks * H + h) * T + t) * 2);
-      if (m == -INFINITY) continue;
-      float w = __expf(m - M);
-      den += w * __ldcg(p.part_ml + (((size_t)ks * H + h) * T + t) * 2 + 1);
-      num += w * __ldcg(p.part_o + (((size_t)ks * H + h) * T + t) * HD + d);
+  const int lane = threadIdx.x & 31, warp = threadIdx.x >> 5;
+  for (int r = warp; r < nh * T; r += NWARP) {
+    const int h = h0 + r / T, t = r % T;
+    float m = -INFINITY, l = 0.f;
+    if (lane < KS) {
+      float2 ml = __ldcg(reinterpret_cast<const float2*>(p.part_ml + (((size_t)lane * H + h) * T + t) * 2));
+      m = ml.x;
+      l = ml.y;
     }
-    reinterpret_cast<__half*>(act + t * ACT_STRIDE)[(h - h0) * HD + d] = __float2half(num / den);
+    float M = m;
+#pragma unroll
+    for (int o = 16; o; o >>= 1) M = fmaxf(M, __shfl_xor_sync(0xffffffff, M, o));
+    float w = m == -INFINITY ? 0.f : __expf(m - M);
+    float den = w * l;
+#pragma unroll
+    for (int o = 16; o; o >>= 1) den += __shfl_xor_sync(0xffffffff, den, o);
+    float a[8] = {0.f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f};
+    for (int ks = 0; ks < KS; ks++) {
+      float wk = __shfl_sync(0xffffffff, w, ks);
+      if (wk == 0.f) continue;
+      const float4* src = reinterpret_cast<const float4*>(p.part_o + (((size_t)ks * H + h) * T + t) * HD + lane * 8);
+      float4 v0 = __ldcg(src), v1 = __ldcg(src + 1);
+      a[0] += wk * v0.x; a[1] += wk * v0.y; a[2] += wk * v0.z; a[3] += wk * v0.w;
+      a[4] += wk * v1.x; a[5] += wk * v1.y; a[6] += wk * v1.z; a[7] += wk * v1.w;
+    }
+    float inv = 1.f / den;
+    __half2 o4[4] = {__floats2half2_rn(a[0] * inv, a[1] * inv), __floats2half2_rn(a[2] * inv, a[3] * inv),
+                     __floats2half2_rn(a[4] * inv, a[5] * inv), __floats2half2_rn(a[6] * inv, a[7] * inv)};
+    *reinterpret_cast<uint4*>(act + t * ACT_STRIDE + ((h - h0) * HD + lane * 8) * 2) = *reinterpret_cast<uint4*>(o4);
   }
 }
 
@@ -383,13 +434,14 @@ __global__ void __launch_bounds__(THREADS, 1) decoder_kernel(Params p) {
   Ring ring;
   ring.smem = smem;
   ring.src = p.wstream + p.wbase[b];
-  ring.per_step = p.stages_step[b];
-  ring.issued = ring.consumed = 0;
-  ring.total = ring.per_step * p.nsteps;
+  ring.step_bytes = p.stages_step[b] * STAGE;
+  ring.off = ring.slot_in = ring.slot_out = 0;
+  ring.remaining = p.stages_step[b] * p.nsteps;
   for (int s = 0; s < RS - 1; s++) ring.issue();
 
   const PhaseInfo* pi = p.pinfo + b * 4;
   unsigned target = 0;
+  int np = 0;
   const int hp = b / KS, ks = b % KS;
 
   for (int step = 0; step < p.nsteps; step++) {
@@ -397,18 +449,30 @@ __global__ void __launch_bounds__(THREADS, 1) decoder_kernel(Params p) {
     const float* mod = p.mod + (size_t)step * 37 * 3 * D;
     __syncthreads();
     // x = action_in_proj(x_t): every block computes and writes all of it (identical values)
-    for (int e = threadIdx.x; e < T * D; e += THREADS) {
-      int t = e / D, c = e % D;
-      float v = p.b_in[c];
-      const __half2* w = reinterpret_cast<const __half2*>(p.w_in + c * 32);
+    for (int c = threadIdx.x; c < D; c += THREADS) {
+      float w[32];
+      const uint4* wr = reinterpret_cast<const uint4*>(p.w_in + c * 32);
 #pragma unroll
-      for (int i = 0; i < 16; i++) {
-        float2 ww = __half22float2(w[i]);
-        v += ww.x * xts[t * 32 + 2 * i] + ww.y * xts[t * 32 + 2 * i + 1];
+      for (int i = 0; i < 4; i++) {
+        uint4 u = __ldg(wr + i);
+        const __half2* h2 = reinterpret_cast<const __half2*>(&u);
+#pragma unroll
+        for (int k = 0; k < 4; k++) {
+          float2 f = __half22float2(h2[k]);
+          w[i * 8 + 2 * k] = f.x;
+          w[i * 8 + 2 * k + 1] = f.y;
+        }
       }
-      x[e] = v;
+      const float bc = p.b_in[c];
+      for (int t = 0; t < T; t++) {
+        float v = bc;
+#pragma unroll
+        for (int i = 0; i < 32; i++) v += w[i] * xts[t * 32 + i];
+        x[t * D + c] = v;
+      }
     }
     __syncthreads();
+    stamp(p.prof, np);
     for (int layer = 0; layer < L; layer++) {
       const float* m1 = mod + (2 * layer) * 3 * D;
       const float* m2 = mod + (2 * layer + 1) * 3 * D;
@@ -416,7 +480,9 @@ __global__ void __launch_bounds__(THREADS, 1) decoder_kernel(Params p) {
       fill_norm(x, m1, act);
       zero_acc(acc, pi[P_QKV].ntiles);
       __syncthreads();
-      run_gemm(ring, pi[P_QKV], p.meta, act, acc);
+      stamp(p.prof, np);
+        run_gemm(ring, pi[P_QKV], act, acc);
+        stamp(p.prof, np);
       {
         const int* tc = p.tile_col + pi[P_QKV].tile_off;
         __half* kc = p.kc + ((size_t)layer * p.nk_max + p.n_valid) * HD;
@@ -441,31 +507,41 @@ __global__ void __launch_bounds__(THREADS, 1) decoder_kernel(Params p) {
           }
         }
       }
+      stamp(p.prof, np);
       grid_sync(p.bar, target);
+      stamp(p.prof, np);
       // ---- attention
       attention(p, layer, hp, ks, KS, work);
+      stamp(p.prof, np);
       grid_sync(p.bar, target);
+      stamp(p.prof, np);
       // ---- O projection (+ residual with gate)
       {
         const PhaseInfo& q = pi[P_O];
         fill_attn(p, q.kfirst / 4, q.nk / 4, KS, act);
         zero_acc(acc, q.ntiles);
         __syncthreads();
-        run_gemm(ring, q, p.meta, act, acc);
+        stamp(p.prof, np);
+        run_gemm(ring, q, act, acc);
+        stamp(p.prof, np);
         const int* tc = p.tile_col + q.tile_off;
         for (int e = threadIdx.x; e < q.ntiles * T * 8; e += THREADS) {
           int tl = e / (T * 8), t = (e / 8) % T, i = e % 8, c = tc[tl] + i;
           red_add(x + t * D + c, __ldg(m1 + 2 * D + c) * acc[e]);
         }
       }
+      stamp(p.prof, np);
       grid_sync(p.bar, target);
+      stamp(p.prof, np);
       // ---- gate / up
       {
         const PhaseInfo& q = pi[P_GU];
         fill_norm(x, m2, act);
         zero_acc(acc, q.ntiles);
         __syncthreads();
-        run_gemm(ring, q, p.meta, act, acc);
+        stamp(p.prof, np);
+        run_gemm(ring, q, act, acc);
+        stamp(p.prof, np);
         const int* tc = p.tile_col + q.tile_off;
         for (int e = threadIdx.x; e < q.ntiles / 2 * T * 8; e += THREADS) {
           int pr = e / (T * 8), t = (e / 8) % T, i = e % 8;
@@ -473,7 +549,9 @@ __global__ void __launch_bounds__(THREADS, 1) decoder_kernel(Params p) {
           p.hbuf[t * FF + tc[2 * pr] + i] = __float2half(gelu_tanh(g) * u);
         }
       }
+      stamp(p.prof, np);
       grid_sync(p.bar, target);
+      stamp(p.prof, np);
       // ---- down (+ residual with gate)
       {
         const PhaseInfo& q = pi[P_D];
@@ -484,40 +562,51 @@ __global__ void __launch_bounds__(THREADS, 1) decoder_kernel(Params p) {
         }
         zero_acc(acc, q.ntiles);
         __syncthreads();
-        run_gemm(ring, q, p.meta, act, acc);
+        stamp(p.prof, np);
+        run_gemm(ring, q, act, acc);
+        stamp(p.prof, np);
         const int* tc = p.tile_col + q.tile_off;
         for (int e = threadIdx.x; e < q.ntiles * T * 8; e += THREADS) {
           int tl = e / (T * 8), t = (e / 8) % T, i = e % 8, c = tc[tl] + i;
           red_add(x + t * D + c, __ldg(m2 + 2 * D + c) * acc[e]);
         }
       }
+      stamp(p.prof, np);
       grid_sync(p.bar, target);
+      stamp(p.prof, np);
     }
     // ---- final norm + action_out_proj + Euler step (every block, identical deterministic result)
     {
       const int lane = threadIdx.x & 31, warp = threadIdx.x >> 5;
-      const float* mf = mod + 36 * 3 * D;
-      for (int t = warp; t < T; t += NWARP) {
-        float v[32];
-        float ss = 0.f;
+      fill_norm(x, mod + 36 * 3 * D, act);  // final adaRMS -> f16 rows
+      __syncthreads();
+      // warp w: outputs 4w .. 4w+3; lane owns columns lane*8 + 256*i (i < 4)
+      for (int oo = 0; oo < 4; oo++) {
+        const int o = warp * 4 + oo;
+        float wv[32];
 #pragma unroll
-        for (int i = 0; i < 8; i++) {
-          float4 f = __ldcg(reinterpret_cast<const float4*>(x + t * D) + i * 32 + lane);
-          v[4 * i] = f.x; v[4 * i + 1] = f.y; v[4 * i + 2] = f.z; v[4 * i + 3] = f.w;
-          ss += f.x * f.x + f.y * f.y + f.z * f.z + f.w * f.w;
+        for (int i = 0; i < 4; i++) {
+          uint4 u = __ldg(reinterpret_cast<const uint4*>(p.w_out + o * D + i * 256 + lane * 8));
+          const __half2* h2 = reinterpret_cast<const __half2*>(&u);
+#pragma unroll
+          for (int k = 0; k < 4; k++) {
+            float2 f = __half22float2(h2[k]);
+            wv[i * 8 + 2 * k] = f.x;
+            wv[i * 8 + 2 * k + 1] = f.y;
+          }
         }
-#pragma unroll
-        for (int o = 16; o; o >>= 1) ss += __shfl_xor_sync(0xffffffff, ss, o);
-        float r = rsqrtf(ss / D + 1e-6f);
-#pragma unroll
-        for (int i = 0; i < 32; i++) {
-          int c = ((i / 4) * 32 + lane) * 4 + i % 4;
-          v[i] = v[i] * r * (1.f + mf[c]) + mf[D + c];
-        }
-        for (int o = 0; o < 32; o++) {
+        for (int t = 0; t < T; t++) {
           float a = 0.f;
 #pragma unroll
-          for (int i = 0; i < 32; i++) a += v[i] * __half2float(p.w_out[o * D + ((i / 4) * 32 + lane) * 4 + i % 4]);
+          for (int i = 0; i < 4; i++) {
+            uint4 u = *reinterpret_cast<const uint4*>(act + t * ACT_STRIDE + (i * 256 + lane * 8) * 2);
+            const __half2* h2 = reinterpret_cast<const __half2*>(&u);
+#pragma unroll
+            for (int k = 0; k < 4; k++) {
+              float2 f = __half22float2(h2[k]);
+              a += f.x * wv[i * 8 + 2 * k] + f.y * wv[i * 8 + 2 * k + 1];
+            }
+          }
 #pragma unroll
           for (int off = 16; off; off >>= 1) a += __shfl_xor_sync(0xffffffff, a, off);
           if (lane == 0) xts[t * 32 + o] += p.dt * (a + p.b_out[o]);
@@ -538,7 +627,8 @@ extern "C" {
 int pf_dec_smem() { return SMEM; }
 int pf_dec_ring_stage() { return STAGE; }
 
-int pf_dec_launch(const Params* hp, int nblocks, cudaStream_t st) {
+int pf_dec_launch(const void* params, int nblocks, cudaStream_t st) {
+  const Params* hp = static_cast<const Params*>(params);
   static bool init = false;
   if (!init) {
     if (cudaFuncSetAttribute(decoder_kernel, cudaFuncAttributeMaxDynamicSharedMemorySize, SMEM)) return -2;

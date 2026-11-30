@@ -23,3 +23,20 @@ Short record of significant engineering decisions and why.
   one stream per block in consumption order; a cp.async ring of 21 × 2.2 KB stages runs ahead across phases and
   grid barriers. 5 barriers per layer: QKV(+RoPE) | attention (4 head pairs × 7 key ranges) | O-proj (combines
   partials of its heads, split-K over heads, red.add into the residual) | gate/up(+gelu·up) | down (split-K).
+- **Baselines on the 3060 8 GB** (FlashRT protocol, 200 warmup + 1000 timed, host numpy in → numpy actions out,
+  `scripts/remote/run_baselines.sh`, `results/baselines/`): openpi JAX `policy.infer` p50 **406.8 ms** (p99 435.0),
+  openpi PyTorch `torch.compile` (max-autotune) p50 **291.6 ms** (p99 296.7). Both fit in 8 GB, barely (device-wide
+  peak 7.6 / 7.55 GB; JAX run with `XLA_PYTHON_CLIENT_MEM_FRACTION=0.95`). openpi PyTorch eager vs JAX on the fixture
+  frames: cosine 0.999995. FlashRT does not target SM86 (its pi0.5 paths are FP8/NVFP4 for SM89+/SM120/Thor).
+- **Decoder v1 → v2 (47.8 → 17.5 ms).** Per-phase `%globaltimer` stamps (`engine/prof_decoder.py`) showed each
+  2.2 KB ring stage cost ~1.5 µs of serial latency (sync + a global metadata load + 64-bit modulo). Stages are now
+  32 slabs (8.8 KB) with the metadata inside the stream, each warp accumulates its 4 consecutive slabs in registers,
+  and ring indices are incremental. The GEMM parts now run at ~85% of DRAM bandwidth per block.
+- **L2 is the bottleneck for everything that exchanges data** (`engine/csrc/l2bench.cu`): ~600 GB/s aggregate,
+  ~57 GB/s per SM (256 threads, 4 loads in flight). Consequences: (1) the decoder's non-GEMM work per layer
+  (norm reads of the fp32 residual by every block, 4× redundant prefix K/V reads, attention partial combine,
+  split-K atomics: ~10 MB/layer) costs ~45 µs/layer vs a 41 µs weight-stream floor; (2) the int8 prefix GEMM with
+  128×128 tiles moves ~500 MB through L2 for the Gemma gate/up GEMM alone, which caps it at ~55 TOPS of 103.
+- **End to end v1 (milestone):** `bench/e2e.py`, FlashRT protocol: p50 **75.47 ms** (p99 76.11), actions cosine vs
+  openpi JAX mean **0.999968** / worst frame 0.999924 (fixed noise, 8 fixture frames), device-wide peak VRAM
+  4.9 GB. Prefix 59.7 ms (vision 13.5, Gemma 45.9 with 640 rows; 576 rows now), decoder 17.5 ms.

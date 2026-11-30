@@ -62,7 +62,7 @@ class Prefix:
         dev = "cuda"
         self.lib = lib("attn")
         self.n_rows = n_rows
-        self.mp = (n_rows + 127) // 128 * 128
+        self.mp = (n_rows + 191) // 192 * 192  # 192-row GEMM tiles (525..560 rows -> 576)
         self.n_keys = n_rows
         self.kc, self.vc = kc, vc
         f = safe_open(ckpt + "/model.safetensors", "pt", device=dev)
