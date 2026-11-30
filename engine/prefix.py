@@ -1,0 +1,181 @@
+"""pi0.5 prefix on SM86: SigLIP So400m (2 views) -> projector -> Gemma-2B prefix pass writing the decoder's K/V cache.
+
+Every linear layer is a W8A8 integer GEMM (csrc/igemm.cu): int8 weights with per-output-channel scales, int8
+activations with dynamic per-(row, 128-element group) scales produced by the preceding norm / epilogue (64-element
+groups for the Gemma down projection, whose input comes from the fused gelu*up epilogue). Residual streams are fp32.
+"""
+from __future__ import annotations
+
+import ctypes
+import math
+
+import torch
+
+from .lib import check, lib, ptr, stream
+from .quant import EPI_F16, EPI_GEGLU_Q8, EPI_GELU_Q8, EPI_RESID, igemm, norm_quant, quant_weight_int8
+
+VD, VL, VFF, VFFP = 1152, 27, 4304, 4352
+D, L, FF = 2048, 18, 16384
+NP = 256
+
+_PG = "paligemma_with_expert.paligemma."
+_VT = _PG + "model.vision_tower.vision_model."
+_LM = _PG + "model.language_model."
+
+
+class Lin:
+    """int8 weight [N, K] + per-channel scale + optional fp32 bias."""
+
+    def __init__(self, w: torch.Tensor, b: torch.Tensor | None = None, n_pad: int | None = None,
+                 k_pad: int | None = None):
+        w = w.float()
+        n, k = w.shape
+        if n_pad and n_pad > n or k_pad and k_pad > k:
+            wp = torch.zeros(n_pad or n, k_pad or k, device=w.device)
+            wp[:n, :k] = w
+            w = wp
+        self.q, self.s = quant_weight_int8(w)
+        self.b = None
+        if b is not None:
+            self.b = torch.zeros(w.shape[0], device=w.device)
+            self.b[:n] = b.float()
+        self.n = w.shape[0]
+
+    def __call__(self, a, a_s, out, epi, out_scale=None, group=128):
+        igemm(a, a_s, self.q, self.s, out, epi, bias=self.b, out_scale=out_scale, group=group)
+
+
+def geglu_interleave(gate: torch.Tensor, up: torch.Tensor) -> torch.Tensor:
+    """Rows for EPI_GEGLU_Q8: per 128-row N tile, each warp's 32 rows are [g f..f+7, u f..f+7, g f+8.., u f+8..]
+    with f = tile * 64 + warp * 16."""
+    ff = gate.shape[0]
+    g = gate.reshape(ff // 8, 8, -1)
+    u = up.reshape(ff // 8, 8, -1)
+    return torch.stack([g, u], 1).reshape(2 * ff, -1)
+
+
+class Prefix:
+    def __init__(self, ckpt: str, n_rows: int, kc: torch.Tensor, vc: torch.Tensor):
+        """n_rows: prefix rows = 512 image tokens + (padded) prompt tokens. kc/vc: decoder K/V cache [18, nk, 256]."""
+        from safetensors import safe_open
+
+        dev = "cuda"
+        self.lib = lib("attn")
+        self.n_rows = n_rows
+        self.mp = (n_rows + 127) // 128 * 128
+        self.n_keys = n_rows
+        self.kc, self.vc = kc, vc
+        f = safe_open(ckpt + "/model.safetensors", "pt", device=dev)
+        g = f.get_tensor
+        # ---- vision
+        self.patch_w = g(_VT + "embeddings.patch_embedding.weight").reshape(VD, 588).half().contiguous()
+        self.patch_b = g(_VT + "embeddings.patch_embedding.bias").float()
+        self.pos = g(_VT + "embeddings.position_embedding.weight").float()
+        self.post_ln = (g(_VT + "post_layernorm.weight").float(), g(_VT + "post_layernorm.bias").float())
+        self.vis = []
+        for i in range(VL):
+            p = f"{_VT}encoder.layers.{i}."
+            gw = lambda n: g(p + n + ".weight")  # noqa: E731
+            gb = lambda n: g(p + n + ".bias")  # noqa: E731
+            self.vis.append({
+                "ln1": (gw("layer_norm1").float(), gb("layer_norm1").float()),
+                "ln2": (gw("layer_norm2").float(), gb("layer_norm2").float()),
+                "qkv": Lin(torch.cat([gw("self_attn.q_proj"), gw("self_attn.k_proj"), gw("self_attn.v_proj")]),
+                           torch.cat([gb("self_attn.q_proj"), gb("self_attn.k_proj"), gb("self_attn.v_proj")])),
+                "o": Lin(gw("self_attn.out_proj"), gb("self_attn.out_proj")),
+                "fc1": Lin(gw("mlp.fc1"), gb("mlp.fc1"), n_pad=VFFP),
+                "fc2": Lin(gw("mlp.fc2"), gb("mlp.fc2"), k_pad=VFFP),
+            })
+        self.proj = Lin(g(_PG + "model.multi_modal_projector.linear.weight"),
+                        g(_PG + "model.multi_modal_projector.linear.bias"))
+        # ---- language model
+        self.lm = []
+        for i in range(L):
+            p = f"{_LM}layers.{i}."
+            gw = lambda n: g(p + n + ".weight")  # noqa: E731
+            d = {"ln_in": g(p + "input_layernorm.weight").float(),
+                 "qkv": Lin(torch.cat([gw("self_attn.q_proj"), gw("self_attn.k_proj"), gw("self_attn.v_proj")]))}
+            if i < L - 1:  # the decoder only reads layer 17's K/V
+                d["ln_post"] = g(p + "post_attention_layernorm.weight").float()
+                d["o"] = Lin(gw("self_attn.o_proj"))
+                d["gu"] = Lin(geglu_interleave(gw("mlp.gate_proj"), gw("mlp.up_proj")))
+                d["down"] = Lin(gw("mlp.down_proj"))
+            self.lm.append(d)
+            torch.cuda.empty_cache()
+        self._ckpt = ckpt
+        # ---- buffers
+        i8, f16, f32 = torch.int8, torch.float16, torch.float32
+        mp = self.mp
+        self.imgs = torch.zeros(2, 224, 224, 3, dtype=torch.uint8, device=dev)
+        self.vx = torch.zeros(512, VD, dtype=f32, device=dev)
+        self.s_a = torch.zeros(512, VD, dtype=i8, device=dev)
+        self.s_as = torch.zeros(VD // 128, 512, dtype=f32, device=dev)
+        self.s_qkv = torch.zeros(512, 3 * VD, dtype=f16, device=dev)
+        self.s_att = torch.zeros(512, VD, dtype=f16, device=dev)
+        self.s_h = torch.zeros(512, VFFP, dtype=i8, device=dev)
+        self.s_hs = torch.zeros(VFFP // 128, 512, dtype=f32, device=dev)
+        self.x = torch.zeros(mp, D, dtype=f32, device=dev)
+        self.a = torch.zeros(mp, D, dtype=i8, device=dev)
+        self.a_s = torch.zeros(D // 128, mp, dtype=f32, device=dev)
+        self.qkv = torch.zeros(mp, 2560, dtype=f16, device=dev)
+        self.q = torch.zeros(mp, D, dtype=f16, device=dev)
+        self.att = torch.zeros(mp, D, dtype=f16, device=dev)
+        self.h = torch.zeros(mp, FF, dtype=i8, device=dev)
+        self.hs = torch.zeros(FF // 64, mp, dtype=f32, device=dev)
+        self.lang = torch.zeros(mp - 512, D, dtype=f32, device=dev)
+        inv = 1.0 / 10000.0 ** (torch.arange(0, 256, 2, dtype=torch.float32) / 256)
+        ang = torch.arange(mp).float()[:, None] * inv[None, :]
+        self.rope_cs = torch.stack([ang.cos(), ang.sin()], -1).to(dev).contiguous()
+
+    def set_prompt(self, tokens: torch.Tensor, n_valid_tokens: int):
+        """tokens: padded prompt ids [n_rows - 512] (CPU). Only the prompt's embedding rows are ever read."""
+        from safetensors import safe_open
+
+        f = safe_open(self._ckpt + "/model.safetensors", "pt", device="cpu")
+        sl = f.get_slice(_PG + "lm_head.weight")
+        rows = torch.stack([sl[int(t): int(t) + 1][0] for t in tokens.tolist()]).float() * math.sqrt(D)
+        self.lang.zero_()
+        self.lang[: rows.shape[0]] = rows.cuda()
+        self.n_keys = 512 + n_valid_tokens
+
+    # ------------------------------------------------------------------------------------------------ forward
+    def vision(self):
+        st = stream()
+        img = self.imgs.float() / 255.0 * 2.0 - 1.0  # [2, 224, 224, 3]
+        p = img.reshape(2, 16, 14, 16, 14, 3).permute(0, 1, 3, 5, 2, 4).reshape(512, 588).half()
+        self.vx.copy_((p @ self.patch_w.T).float() + self.patch_b + self.pos.repeat(2, 1))
+        for w in self.vis:
+            norm_quant(0, self.vx, w["ln1"][0], w["ln1"][1], self.s_a, self.s_as, 512)
+            w["qkv"](self.s_a, self.s_as, self.s_qkv, EPI_F16)
+            check(self.lib.pf_siglip_attn(ptr(self.s_qkv), ptr(self.s_att), st), "siglip_attn")
+            norm_quant(2, self.s_att, None, None, self.s_a, self.s_as, 512)
+            w["o"](self.s_a, self.s_as, self.vx, EPI_RESID)
+            norm_quant(0, self.vx, w["ln2"][0], w["ln2"][1], self.s_a, self.s_as, 512)
+            w["fc1"](self.s_a, self.s_as, self.s_h, EPI_GELU_Q8, out_scale=self.s_hs)
+            w["fc2"](self.s_h, self.s_hs, self.vx, EPI_RESID)
+        norm_quant(0, self.vx, self.post_ln[0], self.post_ln[1], self.s_a, self.s_as, 512)
+        self.x[:512].zero_()
+        self.proj(self.s_a, self.s_as, self.x, EPI_RESID)  # writes rows [0, 512) of the Gemma residual
+
+    def gemma(self):
+        st = stream()
+        self.x[512:].copy_(self.lang)
+        n, mp = self.n_rows, self.mp
+        for i, w in enumerate(self.lm):
+            norm_quant(1, self.x, w["ln_in"], None, self.a, self.a_s, n)
+            w["qkv"](self.a, self.a_s, self.qkv, EPI_F16)
+            check(self.lib.pf_rope(ptr(self.qkv), ptr(self.rope_cs), ptr(self.q), ptr(self.kc[i]), ptr(self.vc[i]), n,
+                                   st), "rope")
+            if i == L - 1:
+                break
+            check(self.lib.pf_gemma_attn(ptr(self.q), ptr(self.kc[i]), ptr(self.vc[i]), ptr(self.att), mp, self.n_keys,
+                                         st), "gemma_attn")
+            norm_quant(2, self.att, None, None, self.a, self.a_s, n)
+            w["o"](self.a, self.a_s, self.x, EPI_RESID)
+            norm_quant(1, self.x, w["ln_post"], None, self.a, self.a_s, n)
+            w["gu"](self.a, self.a_s, self.h, EPI_GEGLU_Q8, out_scale=self.hs)
+            w["down"](self.h, self.hs, self.x, EPI_RESID, group=64)
+
+    def __call__(self):
+        self.vision()
+        self.gemma()
