@@ -41,6 +41,64 @@ __device__ __forceinline__ void mma_int(int* c, const uint32_t* a, const uint32_
                  : "r"(a[0]), "r"(a[1]), "r"(a[2]), "r"(a[3]), "r"(b[0]), "r"(b[1]));
 }
 
+template <int BITS>
+__device__ __forceinline__ void mma_int_c(int* d, const uint32_t* a, const uint32_t* b, int c) {
+  if constexpr (BITS == 8)
+    asm volatile("mma.sync.aligned.m16n8k32.row.col.s32.s8.s8.s32 {%0,%1,%2,%3}, {%4,%5,%6,%7}, {%8,%9}, {%10,%10,%10,%10};\n"
+                 : "=r"(d[0]), "=r"(d[1]), "=r"(d[2]), "=r"(d[3])
+                 : "r"(a[0]), "r"(a[1]), "r"(a[2]), "r"(a[3]), "r"(b[0]), "r"(b[1]), "r"(c));
+  else
+    asm volatile("mma.sync.aligned.m16n8k64.row.col.s32.s4.s4.s32 {%0,%1,%2,%3}, {%4,%5,%6,%7}, {%8,%9}, {%10,%10,%10,%10};\n"
+                 : "=r"(d[0]), "=r"(d[1]), "=r"(d[2]), "=r"(d[3])
+                 : "r"(a[0]), "r"(a[1]), "r"(a[2]), "r"(a[3]), "r"(b[0]), "r"(b[1]), "r"(c));
+}
+
+// in-register fast Walsh-Hadamard transform over 64 values spread as VPL contiguous values per lane
+// (lanes [g*64/VPL, (g+1)*64/VPL) form group g), Sylvester order, scaled by 1/8 (orthonormal)
+template <int VPL>
+__device__ __forceinline__ void fwht64(float* v) {
+#pragma unroll
+  for (int h = 1; h < VPL; h <<= 1)
+#pragma unroll
+    for (int i = 0; i < VPL; i++)
+      if (!(i & h)) {
+        float a = v[i], b = v[i + h];
+        v[i] = a + b;
+        v[i + h] = a - b;
+      }
+  const int lane = threadIdx.x & 31;
+#pragma unroll
+  for (int h = 1; h < 64 / VPL; h <<= 1) {
+    const bool hi = lane & h;
+#pragma unroll
+    for (int i = 0; i < VPL; i++) {
+      float o = __shfl_xor_sync(0xffffffff, v[i], h);
+      v[i] = hi ? o - v[i] : v[i] + o;
+    }
+  }
+#pragma unroll
+  for (int i = 0; i < VPL; i++) v[i] *= 0.125f;
+}
+
+// symmetric int4 [-8, 7] with scale amax / 7 over each 64-group (64 / VPL lanes); returns packed nibbles
+template <int VPL>
+__device__ __forceinline__ uint32_t quant4(const float* v, float& scale) {
+  float mx = 0.f;
+#pragma unroll
+  for (int i = 0; i < VPL; i++) mx = fmaxf(mx, fabsf(v[i]));
+#pragma unroll
+  for (int h = 1; h < 64 / VPL; h <<= 1) mx = fmaxf(mx, __shfl_xor_sync(0xffffffff, mx, h));
+  scale = mx / 7.f;
+  float inv = mx > 0.f ? 7.f / mx : 0.f;
+  uint32_t pk = 0;
+#pragma unroll
+  for (int i = 0; i < VPL; i++) {
+    int q = max(-8, min(7, __float2int_rn(v[i] * inv)));
+    pk |= (uint32_t)(q & 0xF) << (4 * i);
+  }
+  return pk;
+}
+
 __device__ __forceinline__ float gelu_tanh(float x) {
   float u = 0.7978845608028654f * (x + 0.044715f * x * x * x);
   float t;
@@ -53,6 +111,8 @@ enum Epi : int {
   EPI_RESID = 1,    // x f32 [Mp, N] += acc * sw + bias
   EPI_GELU_Q8 = 2,  // gelu(acc * sw + bias) -> int8 [Mp, N] with per-(row, 128-col tile) scales [N/128, Mp]
   EPI_GEGLU_Q8 = 3, // n8 tiles alternate gate/up: gelu(g) * u -> int8 [Mp, N/2], per-(row, 64) scales [N/128, Mp]
+  EPI_GELU_Q4 = 4,  // gelu(acc * sw + bias) -> Hadamard-64 -> int4 [Mp, N/2 bytes], scales [N/64, Mp]
+  EPI_GEGLU_Q4 = 5, // gelu(g) * u -> Hadamard-64 -> int4 [Mp, N/4 bytes], scales [N/128, Mp]
 };
 
 struct Args {
@@ -136,6 +196,38 @@ __global__ void __launch_bounds__(WARPS_M * 128, 1) igemm_kernel(Args p) {
     const uint8_t* st = smem + (kt % STAGES) * STAGE_BYTES;
     const uint32_t a_s = smem_u32(st), b_s = smem_u32(st + A_BYTES);
     const float* s_s = reinterpret_cast<const float*>(st + A_BYTES + B_BYTES);
+    if constexpr (KSG == 1) {
+#pragma unroll
+      for (int g = 0; g < GPS; g++) {
+        const int kc = g * 2;
+        uint32_t af[WM][4], bf[WN][2];
+#pragma unroll
+        for (int i = 0; i < WM; i++) {
+          int r = wm * (BM / WARPS_M) + i * 16 + a_row;
+          ldsm_x4(a_s + r * BK + (((kc + a_ch) ^ (r & 7)) << 4), af[i][0], af[i][1], af[i][2], af[i][3]);
+        }
+#pragma unroll
+        for (int j = 0; j < WN; j += 2) {
+          int r = wn * (BN / WARPS_N) + j * 8 + b_row;
+          ldsm_x4(b_s + r * BK + (((kc + b_ch) ^ (r & 7)) << 4), bf[j][0], bf[j][1], bf[j + 1][0], bf[j + 1][1]);
+        }
+#pragma unroll
+        for (int i = 0; i < WM; i++) {
+          int r = wm * (BM / WARPS_M) + i * 16 + gid;
+          float s0 = s_s[g * BM + r], s1 = s_s[g * BM + r + 8];
+#pragma unroll
+          for (int j = 0; j < WN; j++) {
+            int d[4];
+            mma_int_c<BITS>(d, af[i], bf[j], MAGIC_I);
+            accf[i][j][0] = fmaf(__int_as_float(d[0]) - MAGIC, s0, accf[i][j][0]);
+            accf[i][j][1] = fmaf(__int_as_float(d[1]) - MAGIC, s0, accf[i][j][1]);
+            accf[i][j][2] = fmaf(__int_as_float(d[2]) - MAGIC, s1, accf[i][j][2]);
+            accf[i][j][3] = fmaf(__int_as_float(d[3]) - MAGIC, s1, accf[i][j][3]);
+          }
+        }
+      }
+      continue;
+    }
 #pragma unroll
     for (int g = 0; g < GPS; g++) {
       int acci[WM][WN][4];
@@ -214,6 +306,51 @@ __global__ void __launch_bounds__(WARPS_M * 128, 1) igemm_kernel(Args p) {
           }
         }
       }
+  } else if constexpr (EPI == EPI_GELU_Q4 || EPI == EPI_GEGLU_Q4) {
+    // stage the tile's outputs in shared memory, then one warp per row: Hadamard-64, int4, pack
+    constexpr bool GEGLU = EPI == EPI_GEGLU_Q4;
+    constexpr int OC = GEGLU ? BN / 2 : BN;  // output columns of this tile
+    constexpr int OCP = OC + 4;              // padded row (floats)
+    float* tile = reinterpret_cast<float*>(smem);
+#pragma unroll
+    for (int i = 0; i < WM; i++)
+#pragma unroll
+      for (int h = 0; h < 2; h++) {
+        int rl = wm * (BM / WARPS_M) + i * 16 + gid + h * 8;
+        if constexpr (GEGLU) {
+#pragma unroll
+          for (int j = 0; j < WN; j += 2)
+#pragma unroll
+            for (int e = 0; e < 2; e++) {
+              float g = accf[i][j][2 * h + e] * sw[j][e] + bs[j][e];
+              float u = accf[i][j + 1][2 * h + e] * sw[j + 1][e] + bs[j + 1][e];
+              tile[rl * OCP + wn * (OC / WARPS_N) + (j / 2) * 8 + tig * 2 + e] = gelu_tanh(g) * u;
+            }
+        } else {
+#pragma unroll
+          for (int j = 0; j < WN; j++)
+#pragma unroll
+            for (int e = 0; e < 2; e++)
+              tile[rl * OCP + wn * (OC / WARPS_N) + j * 8 + tig * 2 + e] =
+                  gelu_tanh(accf[i][j][2 * h + e] * sw[j][e] + bs[j][e]);
+        }
+      }
+    __syncthreads();
+    constexpr int VPL = OC / 32, NWARPS = WARPS_M * WARPS_N;
+    const int ONB = (GEGLU ? p.N / 2 : p.N) / 2;  // output row bytes
+    for (int rl = warp; rl < BM; rl += NWARPS) {
+      float v[VPL];
+#pragma unroll
+      for (int e = 0; e < VPL; e++) v[e] = tile[rl * OCP + lane * VPL + e];
+      fwht64<VPL>(v);
+      float sc;
+      uint32_t pk = quant4<VPL>(v, sc);
+      const int r = m0 + rl;
+      uint8_t* orow = reinterpret_cast<uint8_t*>(p.out) + (size_t)r * ONB + ntile * (OC / 2);
+      if constexpr (VPL == 2) orow[lane] = (uint8_t)pk;
+      else *reinterpret_cast<uint16_t*>(orow + lane * 2) = (uint16_t)pk;
+      if ((lane % (64 / VPL)) == 0) p.out_scale[(size_t)(ntile * (OC / 64) + lane / (64 / VPL)) * p.Mp + r] = sc;
+    }
   } else {
     // quantizing epilogues: per row, absmax over this block's output columns (4 N-warps) -> int8
     constexpr bool GEGLU = EPI == EPI_GEGLU_Q8;
@@ -363,18 +500,89 @@ __global__ void norm_quant_kernel(const void* __restrict__ xin, const float* __r
     }
 }
 
+// One warp per row: LayerNorm (mode 0) / RMSNorm (mode 1) -> Hadamard-64 per group -> int4 (2 per byte),
+// per-(row, 64) scales [K/64, Mp].
+template <int MODE>
+__global__ void norm_quant4_kernel(const float* __restrict__ xin, const float* __restrict__ w, const float* __restrict__ b,
+                                   uint8_t* __restrict__ out, float* __restrict__ scale, int M, int Mp, int K, int Kp,
+                                   float eps) {
+  // K: normalized width; Kp >= K: output width (columns [K, Kp) are zero, for 256-element GEMM k-tiles)
+  int row = blockIdx.x * (blockDim.x / 32) + threadIdx.x / 32, lane = threadIdx.x & 31;
+  if (row >= Mp) return;
+  constexpr int MAXV = 4096 / 128;
+  const int nv = K / 128;
+  uint8_t* orow = out + (size_t)row * Kp / 2;
+  for (int c = K / 2 + lane * 2; c < Kp / 2; c += 64) *reinterpret_cast<uint16_t*>(orow + c) = 0;
+  for (int g = K / 64 + lane; g < Kp / 64; g += 32) scale[(size_t)g * Mp + row] = 0.f;
+  if (row >= M) {
+    for (int i = 0; i < nv; i++) reinterpret_cast<uint16_t*>(orow)[i * 32 + lane] = 0;
+    for (int g = lane; g < K / 64; g += 32) scale[(size_t)g * Mp + row] = 0.f;
+    return;
+  }
+  float4 v[MAXV];
+  float s = 0.f, s2 = 0.f;
+#pragma unroll
+  for (int i = 0; i < MAXV; i++)
+    if (i < nv) {
+      v[i] = reinterpret_cast<const float4*>(xin + (size_t)row * K)[i * 32 + lane];
+      s += v[i].x + v[i].y + v[i].z + v[i].w;
+      s2 += v[i].x * v[i].x + v[i].y * v[i].y + v[i].z * v[i].z + v[i].w * v[i].w;
+    }
+#pragma unroll
+  for (int o = 16; o; o >>= 1) {
+    s += __shfl_xor_sync(0xffffffff, s, o);
+    s2 += __shfl_xor_sync(0xffffffff, s2, o);
+  }
+  float mu = 0.f, rs;
+  if (MODE == 0) {
+    mu = s / K;
+    rs = rsqrtf(fmaxf(s2 / K - mu * mu, 0.f) + eps);
+  } else {
+    rs = rsqrtf(s2 / K + eps);
+  }
+#pragma unroll
+  for (int i = 0; i < MAXV; i++)
+    if (i < nv) {
+      int c = (i * 32 + lane) * 4;
+      float4 ww = *reinterpret_cast<const float4*>(w + c);
+      float f[4];
+      if (MODE == 0) {
+        float4 bb = *reinterpret_cast<const float4*>(b + c);
+        f[0] = (v[i].x - mu) * rs * ww.x + bb.x; f[1] = (v[i].y - mu) * rs * ww.y + bb.y;
+        f[2] = (v[i].z - mu) * rs * ww.z + bb.z; f[3] = (v[i].w - mu) * rs * ww.w + bb.w;
+      } else {
+        f[0] = v[i].x * rs * (1.f + ww.x); f[1] = v[i].y * rs * (1.f + ww.y);
+        f[2] = v[i].z * rs * (1.f + ww.z); f[3] = v[i].w * rs * (1.f + ww.w);
+      }
+      fwht64<4>(f);
+      float sc;
+      uint32_t pk = quant4<4>(f, sc);
+      reinterpret_cast<uint16_t*>(orow)[i * 32 + lane] = (uint16_t)pk;
+      if ((lane & 15) == 0) scale[(size_t)(c / 64) * Mp + row] = sc;
+    }
+}
+
 }  // namespace
 
 extern "C" {
+
+int pf_norm_quant4(int mode, const float* x, const float* w, const float* b, void* out, float* scale, int M, int Mp,
+                   int K, int Kp, float eps, cudaStream_t st) {
+  dim3 blk(256), grid((Mp + 7) / 8);
+  if (mode == 0) norm_quant4_kernel<0><<<grid, blk, 0, st>>>(x, w, b, (uint8_t*)out, scale, M, Mp, K, Kp, eps);
+  else norm_quant4_kernel<1><<<grid, blk, 0, st>>>(x, w, b, (uint8_t*)out, scale, M, Mp, K, Kp, eps);
+  return (int)cudaGetLastError();
+}
+
 
 // bits 8 (4: f16/resid only); group 128 or 64; epi as above; 192-row tiles when Mp % 192 == 0, else 128
 int pf_igemm(int bits, int group, int epi, const void* A, const float* sa, const void* B, const float* sw,
              const float* bias, void* out, float* out_scale, int Mp, int N, int K, cudaStream_t st) {
   Args a{(const int8_t*)A, sa, (const int8_t*)B, sw, bias, out, out_scale, Mp, N, K};
   const bool big = Mp % 192 == 0;
-#define L(BITS, G, E) if (bits == BITS && group == G && epi == E)     return big ? launch<BITS, G, E, 3, 2>(a, st) : launch<BITS, G, E, 2, 3>(a, st);
+#define L(BITS, G, E) if (bits == BITS && group == G && epi == E)     return big ? launch<BITS, G, E, 3, 2>(a, st) : launch<BITS, G, E, 2, (BITS == 4 ? 2 : 3)>(a, st);
   L(8, 128, 0) L(8, 128, 1) L(8, 128, 2) L(8, 128, 3) L(8, 64, 0) L(8, 64, 1) L(8, 64, 2) L(8, 64, 3)
-  L(4, 128, 0) L(4, 128, 1) L(4, 64, 0) L(4, 64, 1)
+  L(4, 64, 0) L(4, 64, 1) L(4, 64, 4) L(4, 64, 5)
 #undef L
   return -1;
 }

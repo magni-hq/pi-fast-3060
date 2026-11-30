@@ -1,8 +1,12 @@
 """pi0.5 prefix on SM86: SigLIP So400m (2 views) -> projector -> Gemma-2B prefix pass writing the decoder's K/V cache.
 
-Every linear layer is a W8A8 integer GEMM (csrc/igemm.cu): int8 weights with per-output-channel scales, int8
-activations with dynamic per-(row, 128-element group) scales produced by the preceding norm / epilogue (64-element
-groups for the Gemma down projection, whose input comes from the fused gelu*up epilogue). Residual streams are fp32.
+Linear layers are integer GEMMs (csrc/igemm.cu) with dynamic per-(row, group) activation scales produced by the
+preceding norm / epilogue and per-output-channel weight scales:
+  * attention projections (SigLIP qkv/out, Gemma qkv/o) and the projector: W8A8, 128-element groups;
+  * MLPs (SigLIP fc1/fc2, Gemma gate/up/down): W4A4, both operands rotated by a 64-block Hadamard along K
+    (folded into the weights offline, applied to activations by the producing norm / gelu epilogue), 64-element
+    activation groups, MSE-clipped per-channel int4 weights.
+Residual streams are fp32.
 """
 from __future__ import annotations
 
@@ -12,15 +16,38 @@ import math
 import torch
 
 from .lib import check, lib, ptr, stream
-from .quant import EPI_F16, EPI_GEGLU_Q8, EPI_GELU_Q8, EPI_RESID, igemm, norm_quant, quant_weight_int8
+from .quant import (EPI_F16, EPI_GEGLU_Q4, EPI_GELU_Q4, EPI_RESID, igemm, norm_quant, norm_quant4, quant_weight_int4,
+                    quant_weight_int8)
 
 VD, VL, VFF, VFFP = 1152, 27, 4304, 4352
+VDP = 1280  # SigLIP width padded to the 256-element int4 k-tile (fc1 input)
 D, L, FF = 2048, 18, 16384
 NP = 256
 
 _PG = "paligemma_with_expert.paligemma."
 _VT = _PG + "model.vision_tower.vision_model."
 _LM = _PG + "model.language_model."
+
+
+class Lin4:
+    """int4 (Hadamard-64 rotated) weight [N, Kp/2] + per-channel scale + optional fp32 bias."""
+
+    def __init__(self, w: torch.Tensor, b: torch.Tensor | None = None, n_pad: int | None = None,
+                 k_pad: int | None = None):
+        w = w.float()
+        n, k = w.shape
+        if n_pad and n_pad > n or k_pad and k_pad > k:
+            wp = torch.zeros(n_pad or n, k_pad or k, device=w.device)
+            wp[:n, :k] = w
+            w = wp
+        self.q, self.s = quant_weight_int4(w)
+        self.b = None
+        if b is not None:
+            self.b = torch.zeros(w.shape[0], device=w.device)
+            self.b[:n] = b.float()
+
+    def __call__(self, a, a_s, out, epi, out_scale=None):
+        igemm(a, a_s, self.q, self.s, out, epi, bias=self.b, out_scale=out_scale, group=64, bits=4)
 
 
 class Lin:
@@ -83,8 +110,8 @@ class Prefix:
                 "qkv": Lin(torch.cat([gw("self_attn.q_proj"), gw("self_attn.k_proj"), gw("self_attn.v_proj")]),
                            torch.cat([gb("self_attn.q_proj"), gb("self_attn.k_proj"), gb("self_attn.v_proj")])),
                 "o": Lin(gw("self_attn.out_proj"), gb("self_attn.out_proj")),
-                "fc1": Lin(gw("mlp.fc1"), gb("mlp.fc1"), n_pad=VFFP),
-                "fc2": Lin(gw("mlp.fc2"), gb("mlp.fc2"), k_pad=VFFP),
+                "fc1": Lin4(gw("mlp.fc1"), gb("mlp.fc1"), n_pad=VFFP, k_pad=VDP),
+                "fc2": Lin4(gw("mlp.fc2"), gb("mlp.fc2"), k_pad=VFFP),
             })
         self.proj = Lin(g(_PG + "model.multi_modal_projector.linear.weight"),
                         g(_PG + "model.multi_modal_projector.linear.bias"))
@@ -98,8 +125,8 @@ class Prefix:
             if i < L - 1:  # the decoder only reads layer 17's K/V
                 d["ln_post"] = g(p + "post_attention_layernorm.weight").float()
                 d["o"] = Lin(gw("self_attn.o_proj"))
-                d["gu"] = Lin(geglu_interleave(gw("mlp.gate_proj"), gw("mlp.up_proj")))
-                d["down"] = Lin(gw("mlp.down_proj"))
+                d["gu"] = Lin4(geglu_interleave(gw("mlp.gate_proj"), gw("mlp.up_proj")))
+                d["down"] = Lin4(gw("mlp.down_proj"))
             self.lm.append(d)
             torch.cuda.empty_cache()
         self._ckpt = ckpt
@@ -112,15 +139,20 @@ class Prefix:
         self.s_as = torch.zeros(VD // 128, 512, dtype=f32, device=dev)
         self.s_qkv = torch.zeros(512, 3 * VD, dtype=f16, device=dev)
         self.s_att = torch.zeros(512, VD, dtype=f16, device=dev)
-        self.s_h = torch.zeros(512, VFFP, dtype=i8, device=dev)
-        self.s_hs = torch.zeros(VFFP // 128, 512, dtype=f32, device=dev)
+        u8 = torch.uint8
+        self.s_a4 = torch.zeros(512, VDP // 2, dtype=u8, device=dev)
+        self.s_a4s = torch.zeros(VDP // 64, 512, dtype=f32, device=dev)
+        self.s_h = torch.zeros(512, VFFP // 2, dtype=u8, device=dev)
+        self.s_hs = torch.zeros(VFFP // 64, 512, dtype=f32, device=dev)
         self.x = torch.zeros(mp, D, dtype=f32, device=dev)
         self.a = torch.zeros(mp, D, dtype=i8, device=dev)
         self.a_s = torch.zeros(D // 128, mp, dtype=f32, device=dev)
         self.qkv = torch.zeros(mp, 2560, dtype=f16, device=dev)
         self.q = torch.zeros(mp, D, dtype=f16, device=dev)
         self.att = torch.zeros(mp, D, dtype=f16, device=dev)
-        self.h = torch.zeros(mp, FF, dtype=i8, device=dev)
+        self.a4 = torch.zeros(mp, D // 2, dtype=u8, device=dev)
+        self.a4s = torch.zeros(D // 64, mp, dtype=f32, device=dev)
+        self.h = torch.zeros(mp, FF // 2, dtype=u8, device=dev)
         self.hs = torch.zeros(FF // 64, mp, dtype=f32, device=dev)
         self.lang = torch.zeros(mp - 512, D, dtype=f32, device=dev)
         inv = 1.0 / 10000.0 ** (torch.arange(0, 256, 2, dtype=torch.float32) / 256)
@@ -150,8 +182,8 @@ class Prefix:
             check(self.lib.pf_siglip_attn(ptr(self.s_qkv), ptr(self.s_att), st), "siglip_attn")
             norm_quant(2, self.s_att, None, None, self.s_a, self.s_as, 512)
             w["o"](self.s_a, self.s_as, self.vx, EPI_RESID)
-            norm_quant(0, self.vx, w["ln2"][0], w["ln2"][1], self.s_a, self.s_as, 512)
-            w["fc1"](self.s_a, self.s_as, self.s_h, EPI_GELU_Q8, out_scale=self.s_hs)
+            norm_quant4(0, self.vx, w["ln2"][0], w["ln2"][1], self.s_a4, self.s_a4s, 512)
+            w["fc1"](self.s_a4, self.s_a4s, self.s_h, EPI_GELU_Q4, out_scale=self.s_hs)
             w["fc2"](self.s_h, self.s_hs, self.vx, EPI_RESID)
         norm_quant(0, self.vx, self.post_ln[0], self.post_ln[1], self.s_a, self.s_as, 512)
         self.x[:512].zero_()
@@ -172,9 +204,9 @@ class Prefix:
                                          st), "gemma_attn")
             norm_quant(2, self.att, None, None, self.a, self.a_s, n)
             w["o"](self.a, self.a_s, self.x, EPI_RESID)
-            norm_quant(1, self.x, w["ln_post"], None, self.a, self.a_s, n)
-            w["gu"](self.a, self.a_s, self.h, EPI_GEGLU_Q8, out_scale=self.hs)
-            w["down"](self.h, self.hs, self.x, EPI_RESID, group=64)
+            norm_quant4(1, self.x, w["ln_post"], None, self.a4, self.a4s, n)
+            w["gu"](self.a4, self.a4s, self.h, EPI_GEGLU_Q4, out_scale=self.hs)
+            w["down"](self.h, self.hs, self.x, EPI_RESID)
 
     def __call__(self):
         self.vision()

@@ -40,3 +40,14 @@ Short record of significant engineering decisions and why.
 - **End to end v1 (milestone):** `bench/e2e.py`, FlashRT protocol: p50 **75.47 ms** (p99 76.11), actions cosine vs
   openpi JAX mean **0.999968** / worst frame 0.999924 (fixed noise, 8 fixture frames), device-wide peak VRAM
   4.9 GB. Prefix 59.7 ms (vision 13.5, Gemma 45.9 with 640 rows; 576 rows now), decoder 17.5 ms.
+- **Prefix precision study** (`engine/quant_study.py`: fake quantization in the fp32 spec, fp32 decoder, action
+  cosine vs openpi JAX, 4 frames): W8A8 everywhere 0.999995; MLP W4A4 g64 0.99952; **MLP W4A4 + 64-block Hadamard**
+  0.99991 (group-wise int4 weights) / **0.99987** (per-channel int4 weights); all GEMMs W4A4 + Hadamard 0.99983
+  (per-channel weights: 0.99952); MLP W4A8 0.99994. Chosen: MLPs W4A4 with Hadamard, per-channel weights (the scale then factors out
+  of the K loop), attention projections W8A8.
+- **W4A4 MLP path** (`csrc/igemm.cu`): s4 `mma.m16n8k64` with the per-(row, 64) activation fold done right after
+  each mma (constant-C operand = 0x4B400000, so no accumulator re-initialization); producers apply the Hadamard in
+  registers (FWHT over 16 lanes × 4 values in the norm kernel; through shared memory in the gelu / gelu·up GEMM
+  epilogues) and emit packed int4. Exact vs torch on the same quantized operands; ~100 TOPS on the Gemma MLP shapes
+  (int8 path: 55). End to end **63.97 ms** (p99 64.06), actions cosine vs openpi JAX mean 0.999815 / worst 0.999539
+  (`results/e2e/v2_w4mlp.json`).
