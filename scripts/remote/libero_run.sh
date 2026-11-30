@@ -20,8 +20,8 @@ for _ in $(seq 1 360); do  # wait for the port (openpi's JAX server can take min
 done
 export PYTHONPATH=/workspace/openpi/third_party/libero MUJOCO_GL=egl
 CLIENTS=()
-for t in $(seq 0 9); do
-  /workspace/libero_venv/bin/python bench/libero_eval.py --suite "$SUITE" --tasks "$t" --trials 50 \
+for t in ${TASKS:-$(seq 0 9)}; do
+  /workspace/libero_venv/bin/python bench/libero_eval.py --suite "$SUITE" --tasks "$t" --trials ${TRIALS:-50} \
     --out "$OUT/t$t.json" > "$OUT/t$t.log" 2>&1 &
   CLIENTS+=($!)
 done

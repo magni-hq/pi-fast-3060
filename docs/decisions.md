@@ -51,3 +51,28 @@ Short record of significant engineering decisions and why.
   epilogues) and emit packed int4. Exact vs torch on the same quantized operands; ~100 TOPS on the Gemma MLP shapes
   (int8 path: 55). End to end **63.97 ms** (p99 64.06), actions cosine vs openpi JAX mean 0.999815 / worst 0.999539
   (`results/e2e/v2_w4mlp.json`).
+- **Prefix GEMM investigations.** A 64-byte k-tile with 4 stages (vs 128-byte, 2 stages) changed nothing (769 vs
+  783 µs for the gate/up shape), and disabling the fold (no-fold variant) gained only ~10%; disabling the global
+  loads entirely still reached only ~126 TOPS. So the int4 GEMM is limited by IMMA issue efficiency at 12 warps/SM,
+  not by latency or L2. The gelu·up int4 epilogue costs ~100 µs of the 861 µs gate/up GEMM. Left for later: fragment
+  double-buffering, 2 blocks/SM.
+- **Norm/quant kernels templated on K** (were holding 32 float4 per thread for any K: low occupancy): 4.1 → 2.8 ms.
+- **Gemma prefix attention v2:** Q fragments in registers, K/V double-buffered with cp.async in 32-key chunks,
+  f16-accumulated QKᵀ (q pre-scaled by 1/16), int8 quantization of the output fused into the epilogue (removes the
+  separate quantizer and the f16 round trip): 4.09 → 2.77 ms per frame. SigLIP attention is compute-bound at f32
+  accumulate (0.67 GFLOP per layer); its synchronous K/V load loop became one bulk cp.async (1.47 → 1.36 ms).
+- **Decoder 15.5 → 12.85 ms.** Ring instrumentation (`clock64` around acquire / compute / epilogue, block 0) showed
+  ~0 data wait: the GEMM phases were compute-bound, not DRAM-bound. Causes and fixes: (1) shared-memory float
+  atomics merging warp partials (CAS loops, ~25% of GEMM time) → every stage now holds exactly two output tiles of
+  4 warps each; warps write plain partials to a stage-parity buffer that the next iteration reduces; (2) the phase
+  epilogues ran after the GEMM as separate passes → fused per stage (RoPE + K/V cache, gelu·up, split-K residual
+  red.add); (3) epilogue operands came from L2 lookups (660 cycles/stage) → the output column travels in the
+  in-stream metadata and gate / RoPE operands are prefetched one stage ahead (180 cycles). Also: attention partials
+  in f16 with a separate combine phase (O-proj fills read 10 KB instead of 143 KB per block), split-K reduced to 2
+  (O) and 4 (down) contributions per output. The GEMM phases now total 7.33 ms = the DRAM floor (168 MB/step at
+  228 GB/s); the remaining 5.2 ms is attention (9.8 µs/layer), norm fills, combine and barriers. f16-accumulated
+  decoder MMAs (2× tensor rate) gave nothing once DRAM-bound, so f32 accumulation stays.
+- **End to end v3:** p50 **55.96 ms** (p99 56.49), actions cosine vs openpi JAX mean 0.999857 / worst 0.999647,
+  peak VRAM 5.1 GB (`results/e2e/v3.json`). LIBERO-10 with this engine: running (500 episodes, seed 7,
+  `scripts/remote/libero_run.sh`); the openpi JAX reference on the identical harness is 92.2% (run on an RTX 5090:
+  the policy's numerics, not the GPU, set that number).
