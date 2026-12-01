@@ -14,25 +14,37 @@ against openpi JAX, over 8 LIBERO fixture frames with fixed noise.
 
 | engine | precision | p50 | p99 | actions cos vs openpi JAX (mean / worst frame) | peak VRAM |
 |---|---|---|---|---|---|
-| **pi-fast-3060** | W8A8 attention, W4A4 MLPs (prefix); W4A16 decoder | **55.96 ms** | 56.49 ms | 0.999857 / 0.999647 | 5.1 GB |
+| **pi-fast-3060** | W8A8 attention, W4A4 MLPs (prefix); W4A16 decoder | **55.54 ms** | 55.75 ms | 0.999861 / 0.999728 | 5.1 GB |
 | openpi PyTorch, `torch.compile` max-autotune | bf16 | 291.6 ms | 296.7 ms | 0.999995 (eager) | 7.55 GB |
 | openpi JAX `policy.infer` | bf16 | 406.8 ms | 435.0 ms | reference | 7.6 GB* |
 
 \* JAX preallocates 95% of the card here (`XLA_PYTHON_CLIENT_MEM_FRACTION=0.95`); both openpi backends fit in 8 GB
 with little room to spare. FlashRT does not target SM86: its π0.5 paths are FP8/NVFP4 kernels for SM89 and newer.
 
-pi-fast-3060 is **5.2× faster than openpi PyTorch** and 7.3× faster than openpi JAX on this card. Raw results are in
-`results/`.
+pi-fast-3060 is **5.3× faster than openpi PyTorch** and 7.3× faster than openpi JAX on this card. The GPU-only time
+of the frame graph is 55.46 ms, so host overhead is about 0.1 ms. Raw results are in `results/`.
 
-LIBERO-10 closed loop (500 episodes, openpi's evaluation loop, seed 7): *running; see `docs/decisions.md`.*
+LIBERO-10 closed loop (500 episodes = 10 tasks × 50, openpi's `examples/libero` loop reproduced in
+`bench/libero_eval.py`, seed 7):
+
+| policy | success | moka pots (task 8) |
+|---|---|---|
+| **pi-fast-3060** (RTX 3060 8 GB) | **465/500 = 93.0%** | 33/50 |
+| openpi JAX `pi05_libero`, same harness (RTX 5090) | 461/500 = 92.2% | 28/50 |
+
+One 500-episode run is ±1.2 points (binomial sd), so this is parity with openpi itself. The policy's numerics, not the
+GPU, set the reference number, so the openpi run on an RTX 5090 is comparable;
+openpi's README reports 92.4%. The LIBERO run used build `690ca05` (55.96 ms, actions cosine 0.999857). The current
+build differs only by fused RoPE and f16-accumulated SigLIP QKᵀ (cosine 0.999861). Per-episode results are in
+`results/libero/pifast3060_v3/`.
 
 ## Where the time goes (RTX 3060 8 GB, per frame)
 
 | stage | time | bound by |
 |---|---|---|
-| SigLIP (2 views) + projector | ~11.6 ms | int8/int4 tensor throughput, L2 bandwidth |
-| Gemma-2B prefix (~525 tokens) | ~30 ms | int4/int8 tensor throughput, L2 bandwidth |
-| action decoder, 10 steps | 12.8 ms | DRAM: 168 MB of int4 weights per step |
+| SigLIP (2 views) + projector | 11.0 ms | int4/int8 tensor issue, L2 bandwidth |
+| Gemma-2B prefix (~525 tokens) | 30.4 ms | int4/int8 tensor issue, L2 bandwidth |
+| action decoder, 10 steps | 12.9 ms | GEMM phases at the DRAM floor (168 MB of int4 weights per step = 7.3 ms); the rest is attention, norms and barriers |
 
 The card's measured limits are 228 GB/s DRAM, ~600 GB/s aggregate L2, and 25.9 / 51.8 / 103.5 / 207 TOPS for
 f16→f32 / f16→f16 / s8 / s4 `mma.sync` (`engine/csrc/microbench.cu`, `engine/csrc/l2bench.cu`). The design and
@@ -53,7 +65,8 @@ roofline are in [`docs/design.md`](docs/design.md); the engineering log, includi
   precomputed per step. RoPE, the K/V cache writes, gelu·up and the split-K residual updates are fused into
   per-stage epilogues.
 - **Attention** (`engine/csrc/attn.cu`): Gemma MQA with the 8 heads of 16 tokens sharing double-buffered K/V
-  chunks, f16-accumulated QKᵀ and an int8 epilogue; SigLIP attention with 72-wide heads padded to 80.
+  chunks, f16-accumulated QKᵀ and an int8 epilogue; SigLIP attention with 72-wide heads padded to 80. RoPE and the
+  K/V cache writes are fused into the Gemma QKV GEMM epilogue.
 - One CUDA graph per frame (one per prompt for the LIBERO server).
 
 ## Layout
