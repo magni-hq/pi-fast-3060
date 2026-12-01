@@ -98,3 +98,18 @@ Short record of significant engineering decisions and why.
   (+0.6 µs per call), register-prefetched Q in decoder attention with split QKᵀ chains (+1 µs); a 192×256 int4 tile
   (524 B of spills at 12 warps); 128-row int4 tiles with 8 warps (1076 vs 873 µs on the gate/up shape). Host
   overhead is ~0.1 ms (graph replay 55.46 ms vs 55.54 ms host-to-host).
+- **What bounds the W4A4 GEMM** (`engine/csrc/mmabench.cu`, 64×32 warp tile, s4 m16n8k64, 28 blocks):
+  s32-accumulate only 197 TOPS (95% of peak); fresh-C IMMA + per-IMMA fold (the group-scale scheme) 159–164 TOPS;
+  plus conflict-free ldmatrix feed of A/B every k-step 150–153 TOPS (8 or 12 warps/SM alike). The GEMM itself runs
+  at ~100–113 TOPS (gate/up with / without its int4 epilogue), so of the gap to peak about half is inherent to
+  per-group activation scales + fragment loads, and the rest is the cp.async/barrier pipeline and the epilogue
+  (~12%). Upper bound for further mainloop work: ~3 ms per frame.
+
+## Open follow-ups (measured headroom)
+
+- int4 GEMM pipeline (above): ≤ ~3 ms. Ideas: fewer block barriers per k (wider k-tiles need < 99 KB smem), overlap
+  the gelu·up Hadamard epilogue with the next tile (persistent kernel).
+- Decoder non-GEMM work, ~5 ms of 12.9: attention over 535 keys (9.8 µs/layer), the two adaRMS fills (2.9 µs each),
+  6 grid barriers per layer. The GEMM phases already sit at the DRAM floor (7.3 ms); the only way below it is fewer
+  weight bytes per step (e.g. 3-bit or 128-element groups), which needs a new accuracy study.
+- Gemma prefix attention (2.8 ms): 33 blocks of 16 tokens × 8 heads on 28 SMs leave the second wave mostly idle.
