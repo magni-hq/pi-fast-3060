@@ -72,10 +72,21 @@ def main():
     peak = vram.stop()
     for s in stats:
         print(s.line())
+    # GPU-only: CUDA-event time of the frame graph replay (no host copies)
+    e0, e1 = torch.cuda.Event(enable_timing=True), torch.cuda.Event(enable_timing=True)
+    gpu = []
+    for _ in range(200):
+        e0.record()
+        eng.graph.replay()
+        e1.record()
+        e1.synchronize()
+        gpu.append(e0.elapsed_time(e1))
+    gpu_p50 = float(np.median(gpu))
+    print(f"graph replay (GPU only): p50 {gpu_p50:.3f} ms")
     print(f"peak VRAM (device-wide, nvidia-smi): {peak} MiB; torch max allocated {torch.cuda.max_memory_allocated() / 2**20:.0f} MiB")
     if a.out:
         dump(stats, a.out, {"accuracy_cos_mean": float(np.mean(coss)), "accuracy_cos_min": float(np.min(coss)),
-                            "accuracy_cos": coss, "peak_vram_mib": peak,
+                            "accuracy_cos": coss, "peak_vram_mib": peak, "gpu_graph_p50_ms": gpu_p50,
                             "torch_max_allocated_mib": torch.cuda.max_memory_allocated() / 2**20,
                             "boundary": "host uint8 images -> pinned H2D -> CUDA graph (prefix, decoder, unnormalize)"
                                         " -> D2H numpy actions"})

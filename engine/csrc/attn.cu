@@ -81,19 +81,22 @@ __global__ void __launch_bounds__(256) siglip_attn_kernel(const __half* __restri
   for (int kb = 0; kb < 256; kb += 64) {
     float s[8][4];
 #pragma unroll
-    for (int j = 0; j < 8; j++) {
-      s[j][0] = s[j][1] = s[j][2] = s[j][3] = 0.f;
+    for (int j = 0; j < 8; j++) {  // f16-accumulated Q K^T (q pre-scaled by 1/sqrt(72)): 2x the f32-acc mma rate
+      uint32_t sh[2] = {0u, 0u};
       const __half* kr = Ks + (kb + j * 8 + (lane & 7)) * VSTR;
 #pragma unroll
       for (int kk = 0; kk < 4; kk += 2) {  // dims 0..63 via x4 (two k16 steps)
         uint32_t b[4];
         ldsm_x4(smem_u32(kr + kk * 16 + (lane >> 3) * 8), b[0], b[1], b[2], b[3]);
-        mma16816(s[j], qa[kk], b[0], b[1]);
-        mma16816(s[j], qa[kk + 1], b[2], b[3]);
+        mma16816_h(sh, qa[kk], b[0], b[1]);
+        mma16816_h(sh, qa[kk + 1], b[2], b[3]);
       }
       uint32_t b0, b1;  // dims 64..79
       ldsm_x2(smem_u32(kr + 64 + ((lane >> 3) & 1) * 8), b0, b1);
-      mma16816(s[j], qa[4], b0, b1);
+      mma16816_h(sh, qa[4], b0, b1);
+      float2 lo = __half22float2(*reinterpret_cast<__half2*>(&sh[0]));
+      float2 hi = __half22float2(*reinterpret_cast<__half2*>(&sh[1]));
+      s[j][0] = lo.x; s[j][1] = lo.y; s[j][2] = hi.x; s[j][3] = hi.y;
     }
     float mx0 = m0, mx1 = m1;
 #pragma unroll

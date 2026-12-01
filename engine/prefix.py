@@ -72,6 +72,13 @@ class Lin:
         igemm(a, a_s, self.q, self.s, out, epi, bias=self.b, out_scale=out_scale, group=group)
 
 
+def rope_interleave(w: torch.Tensor) -> torch.Tensor:
+    """Rows of the fused q|k|v weight [2560, K] for EPI_ROPE: within each 256-row head block, n8 row groups
+    alternate dims d..d+7 and d+128..d+135."""
+    b = w.reshape(10, 2, 16, 8, -1)  # [head block, half, pair, 8, K]
+    return b.permute(0, 2, 1, 3, 4).reshape(2560, -1)
+
+
 def geglu_interleave(gate: torch.Tensor, up: torch.Tensor) -> torch.Tensor:
     """Rows for EPI_GEGLU_Q8: per 128-row N tile, each warp's 32 rows are [g f..f+7, u f..f+7, g f+8.., u f+8..]
     with f = tile * 64 + warp * 16."""
@@ -121,7 +128,8 @@ class Prefix:
             p = f"{_LM}layers.{i}."
             gw = lambda n: g(p + n + ".weight")  # noqa: E731
             d = {"ln_in": g(p + "input_layernorm.weight").float(),
-                 "qkv": Lin(torch.cat([gw("self_attn.q_proj"), gw("self_attn.k_proj"), gw("self_attn.v_proj")]))}
+                 "qkv": Lin(rope_interleave(torch.cat([gw("self_attn.q_proj"), gw("self_attn.k_proj"),
+                                                       gw("self_attn.v_proj")])))}
             if i < L - 1:  # the decoder only reads layer 17's K/V
                 d["ln_post"] = g(p + "post_attention_layernorm.weight").float()
                 d["o"] = Lin(gw("self_attn.o_proj"))
@@ -195,9 +203,9 @@ class Prefix:
         n, mp = self.n_rows, self.mp
         for i, w in enumerate(self.lm):
             norm_quant(1, self.x, w["ln_in"], None, self.a, self.a_s, n)
-            w["qkv"](self.a, self.a_s, self.qkv, EPI_F16)
-            check(self.lib.pf_rope(ptr(self.qkv), ptr(self.rope_cs), ptr(self.q), ptr(self.kc[i]), ptr(self.vc[i]), n,
-                                   st), "rope")
+            check(lib("igemm").pf_igemm_rope(ptr(self.a), ptr(self.a_s), ptr(w["qkv"].q), ptr(w["qkv"].s), ptr(self.q),
+                                             ptr(self.kc[i]), ptr(self.vc[i]), ptr(self.rope_cs), mp, 2560, D, st),
+                  "qkv+rope")
             if i == L - 1:
                 break
             check(self.lib.pf_gemma_attn2(ptr(self.q), ptr(self.kc[i]), ptr(self.vc[i]), ptr(self.a), ptr(self.a_s), n,

@@ -63,7 +63,9 @@ class PiFast3060:
                 self._body()
         torch.cuda.current_stream().wait_stream(s)
         g = torch.cuda.CUDAGraph()
-        with torch.cuda.graph(g), torch.no_grad():
+        if not hasattr(self, "_pool"):  # one memory pool for every prompt's graph (they never run concurrently)
+            self._pool = torch.cuda.graph_pool_handle()
+        with torch.cuda.graph(g, pool=self._pool), torch.no_grad():
             self._body()
         return g
 

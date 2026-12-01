@@ -76,3 +76,25 @@ Short record of significant engineering decisions and why.
   peak VRAM 5.1 GB (`results/e2e/v3.json`). LIBERO-10 with this engine: running (500 episodes, seed 7,
   `scripts/remote/libero_run.sh`); the openpi JAX reference on the identical harness is 92.2% (run on an RTX 5090:
   the policy's numerics, not the GPU, set that number).
+- **LIBERO harness on an 8 GB card:** the 10 simulation clients render with EGL on the same GPU (~500 MB each), and
+  every captured prompt graph had its own private memory pool (~100 MB); with 8 prompts captured the card was full
+  and the server failed to capture the graphs for tasks 7 and 8 (OOM), killing those two clients. Fix: all prompt
+  graphs share one memory pool (they never run concurrently). The two tasks are re-run separately on the identical
+  engine build (each client seeds its own task, so per-task results do not depend on which tasks run together).
+- **Integer GEMM instruction overhead.** SASS of the int4 inner loop (one 64-byte k-tile = 32 IMMA): 675
+  instructions, of which ~280 were integer address arithmetic (swizzled shared-memory offsets and global addresses
+  recomputed every k-tile). With 3 warps per SMSP that is ~2,000 issue slots per k-tile against ~1,500 tensor
+  cycles, i.e. issue-bound. Since every tile base is a multiple of 8 rows, the XOR swizzle depends only on lane
+  bits, so ldmatrix addresses become per-lane base + compile-time tile offset + one XOR; cp.async uses per-thread
+  precomputed offsets. Loop: 675 → 395 instructions (int4), 603 → 339 (int8).
+- **LIBERO-10 closed loop: 465/500 = 93.0%** (build 690ca05, 55.96 ms; 10 tasks × 50 episodes, seed 7, openpi's
+  loop): tasks 0–9 = 46, 50, 45, 49, 49, 50, 47, 50, 33 (moka pots), 46. openpi JAX on the identical harness: 92.2%
+  (461/500, moka pots 28/50). Parity within the ±1.2-point run-to-run noise, with W4A4 MLPs in the
+  prefix and an int4 decoder. `results/libero/pifast3060_v3/`.
+- **v4 pass (55.96 → 55.54 ms):** RoPE + K/V cache writes fused into the Gemma QKV GEMM epilogue (QKV weight rows
+  interleaved per head so each thread holds both halves of a rotation pair; removes the RoPE kernel and a 6 MB/layer
+  f16 round trip); SigLIP QKᵀ f16-accumulated; integer GEMM address precompute (int8 GEMMs faster; the int4 GEMM
+  did not move, so it was not issue-bound). Tried and reverted: a decoder `fill_norm` that issues all loads at once
+  (+0.6 µs per call), register-prefetched Q in decoder attention with split QKᵀ chains (+1 µs); a 192×256 int4 tile
+  (524 B of spills at 12 warps); 128-row int4 tiles with 8 warps (1076 vs 873 µs on the gate/up shape). Host
+  overhead is ~0.1 ms (graph replay 55.46 ms vs 55.54 ms host-to-host).
