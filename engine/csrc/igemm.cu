@@ -628,7 +628,8 @@ int dispatch(const Args& a, cudaStream_t st, bool big) {
 #ifdef WIDE_N
     if (big && E == 5 && a.N % 256 == 0) return launch<BITS, G, E, 3, 3, 64, 256>(a, st);
 #endif
-    return big ? launch<BITS, G, E, 3, 4, 64>(a, st) : launch<BITS, G, E, 2, 4, 64>(a, st);
+    // 3 ring stages, not 4: the Gemma down GEMM runs 404 -> 374 us (smaller shared-memory carve-out, more L1)
+    return big ? launch<BITS, G, E, 3, 3, 64>(a, st) : launch<BITS, G, E, 2, 3, 64>(a, st);
   }
   else return big ? launch<BITS, G, E, 3, 2, 128>(a, st) : launch<BITS, G, E, 2, 3, 128>(a, st);
 }

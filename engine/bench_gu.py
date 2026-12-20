@@ -25,7 +25,9 @@ def main():
     aq, as_ = quant_act_int4(x, mp)
     if a.group == 128:
         as_ = as_[::2].contiguous()
-    wq, ws = quant_weight_int4(w)
+    if a.group == 0:  # per-row scales (full-row Hadamard producer)
+        as_ = as_[0].contiguous()
+    wq, ws = quant_weight_int4(w, hadamard="full" if a.group == 0 else True)
     if a.epi in (4, 5):
         nout = a.n // (2 if a.epi == 5 else 1)
         out = torch.zeros(mp, nout // 2, dtype=torch.uint8, device="cuda")
