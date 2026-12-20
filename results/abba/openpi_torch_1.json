@@ -1,0 +1,20 @@
+{
+  "meta": {
+    "config": "pi05_libero",
+    "ckpt": "/workspace/ckpt/pi05_libero_pytorch",
+    "backend": "pytorch"
+  },
+  "stats": [
+    {
+      "name": "openpi-pytorch:pi05_libero",
+      "scope": "e2e",
+      "n": 1000,
+      "p50_ms": 291.50522965937853,
+      "p90_ms": 292.65834018588066,
+      "p99_ms": 294.87091675400734,
+      "mean_ms": 291.5399656780064,
+      "min_ms": 288.9500092715025,
+      "max_ms": 295.424560084939
+    }
+  ]
+}

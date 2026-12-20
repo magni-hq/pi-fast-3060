@@ -1,0 +1,2 @@
+name, memory.total [MiB], driver_version, power.limit [W], clocks.max.sm [MHz]
+NVIDIA GeForce RTX 3060, 8192 MiB, 580.126.09, 170.00 W, 2130 MHz

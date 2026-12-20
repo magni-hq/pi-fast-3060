@@ -105,11 +105,78 @@ Short record of significant engineering decisions and why.
   per-group activation scales + fragment loads, and the rest is the cp.async/barrier pipeline and the epilogue
   (~12%). Upper bound for further mainloop work: ~3 ms per frame.
 
+## 2026-12-20: v5 pass (55.54 → 49.4–49.8 ms)
+
+Short rounds on the measured headroom; every change below was measured on the RTX 3060 8 GB and kept only if it held
+the action accuracy bar (worst frame ≈ 0.9997 vs openpi JAX).
+
+- **Result, interleaved A-B-B-A against openpi PyTorch `torch.compile`** (`scripts/remote/abba.sh`, `results/abba/`,
+  FlashRT protocol each run): pi-fast-3060 p50 **49.44 / 49.82 ms** (p99 49.87 / 49.98), openpi 291.51 / 290.74 ms
+  (p99 294.87 / 292.60): 5.85×. Actions cosine vs openpi JAX 0.999869 mean / 0.999757 worst frame (v4: 0.999861 /
+  0.999728), peak VRAM 4.8 GB. Single-run numbers in this section drift by ~0.5 ms with the card's temperature over
+  long runs; compare within a session only.
+
+- **Kept:**
+  - **mbarrier pipeline for the int4 GEMMs** (`cp.async.mbarrier.arrive` + per-stage full/empty barriers instead of a
+    CTA barrier per 64-byte k-tile; a slot is refilled one k-tile after it was consumed, so warps can skew by a
+    k-tile). Ablation on gate/up had shown the k-tile `__syncthreads` cost ~110 µs of 757. Gate/up 751 → 703 µs
+    (no epilogue), SigLIP fc2 shape 90 → 79 µs.
+  - **Padding-row fragments skipped** (int4): rows 525..575 of the last 192-row tile are zero, so their m16
+    fragments skip ldmatrix and MMA (exact). Gemma −0.4 ms. In the int8 instantiations the branches cost more than
+    they save, so int8 keeps the full tile.
+  - **int4 gelu epilogue rows processed four at a time** per warp (independent shuffle chains interleave): gate/up
+    818 → 794 µs.
+  - **Gemma prefix attention:** Q tile staged through shared memory with 16-byte copies (was scattered 4-byte loads
+    into registers) and the int8 output staged for coalesced stores (was scattered 2-byte stores): 180 → 168 µs per
+    layer. A scaling sweep showed ~20–30 µs of fixed cost per block and 0.13 µs per key.
+  - **Decoder attention QKᵀ and P·V f16-accumulated** per 32-key chunk (into f32 running sums): 9.82 → 9.61 µs per
+    layer, actions unchanged.
+  - **Per-row int4 activation scale with a full-row Hadamard for Gemma gate/up** (the big one). The RMSNorm producer
+    owns whole 2048-wide rows, so it rotates each by H_2048 (factored as H_64 per 64-block, the existing in-register
+    transform, then H_16 across the lane's 16 registers and H_2 by one shuffle) and emits one int4 scale per row.
+    The GEMM then accumulates in s32 over all of K with no per-group fold, and the weights carry the same rotation.
+    Gate/up 13.66 → 10.98 ms per frame. Fake-quant study (`engine/quant_study.py`, 8 frames):
+    `gu_row_h2048` 0.999783 / 0.999622 vs the current config 0.999861 / 0.999767; on the real engine (MSE-clipped
+    weights) the actions came out at 0.999869 / 0.999757, i.e. no loss.
+  - **3 int4 ring stages instead of 4:** Gemma down 404 → 374 µs. The other int4 GEMMs were unchanged; presumably the
+    smaller shared-memory carve-out leaves more L1.
+  - **SigLIP activations padded to 576 rows** with the GEMM's tiled rows (Mt) decoupled from the buffer stride (Mp):
+    fc2 and the attention output projection run 27 tiles of 192 rows (one wave on 28 SMs) instead of 36 of 128 (two).
+    SigLIP fc2 2.49 → 1.65 ms per frame; exact.
+- **Tried and reverted (measured):**
+  - Split-K with fp32 atomics for the residual GEMMs: slower on every shape (down 421 → 515 µs at 2 splits).
+    GA106 L2 atomics are too slow to pay for the wave-quantization tail.
+  - Stream-K over 28 persistent CTAs (atomics only at tile boundaries): down 421 → 711 µs. CTAs at different k
+    positions destroy the L2 reuse that data-parallel tiles get from progressing through k in lockstep.
+  - Persistent int4 GEMM CTAs (ring flowing across tiles, f16 epilogue staging): exact but slower (gate/up
+    643 → 688 µs, down 374 → 430 µs). The hardware's dynamic CTA scheduling beats a static tile assignment.
+  - 128-element activation groups (int4): slower (780 vs 751 µs); the s32 + f32 accumulator pair raises register
+    pressure.
+  - Gemma attention key split with a merge in the last-arriving block: slower at every split (fixed per-block cost),
+    kept as an option (`PF_ATT_SPLITS`, default 1). Gemma attention P·V in f16: 132 µs per layer, but the actions'
+    worst frame drops to 0.99959, so it stays f32.
+  - Decoder: L2 prefetch of the weight stream during the non-GEMM phases (plain or `evict_last`, 16–128 KB ahead):
+    +0.35 ms or worse. f16-accumulated decoder GEMMs and 2/4/8 accumulator chains: ±0.05 ms. The GEMM stages are bound
+    by the DRAM stream, and the 1257-cycle "mma" time per stage overlaps it. L2 prefetch of each layer's prefix K/V
+    before attention: attention −0.65 µs, but the same time reappears in the barrier wait. A `fill_norm` with one
+    half-warp per row: slower (the fills wait on L2 round trips to the just-updated residual).
+  - Per-row int8 activation scales for the attention projections (QKV with H_2048, SigLIP with H_128): only
+    0.1–0.4 ms, with the worst frame at 0.99957–0.99969. SigLIP fc1 per-row int4 (H_128): −0.4 ms, but the worst frame
+    drops to 0.99963 (kept as an option `PF_FC1_ROW`, off).
+  - int8 GEMMs on the mbarrier pipeline (192-row tiles only fit 2 stages): slower; 64-wide int8 N tiles: no gain.
+
 ## Open follow-ups (measured headroom)
 
-- int4 GEMM pipeline (above): ≤ ~3 ms. Ideas: fewer block barriers per k (wider k-tiles need < 99 KB smem), overlap
-  the gelu·up Hadamard epilogue with the next tile (persistent kernel).
-- Decoder non-GEMM work, ~5 ms of 12.9: attention over 535 keys (9.8 µs/layer), the two adaRMS fills (2.9 µs each),
-  6 grid barriers per layer. The GEMM phases already sit at the DRAM floor (7.3 ms); the only way below it is fewer
-  weight bytes per step (e.g. 3-bit or 128-element groups), which needs a new accuracy study.
-- Gemma prefix attention (2.8 ms): 33 blocks of 16 tokens × 8 heads on 28 SMs leave the second wave mostly idle.
+State after v5 (per frame, `bench/prof_frame.py`): decoder 12.9 ms, Gemma gate/up 11.0, down 6.4, Gemma attention
+2.6, SigLIP fc1 2.6, Gemma QKV 2.6, SigLIP qkv 2.0, Gemma O 2.0, norms 2.4, SigLIP fc2 1.65, SigLIP attention 1.2.
+
+- Gate/up epilogue (gelu·up, Hadamard-64, int4) still costs ~90–150 µs of the 648 µs call (≈ 1.5–2.5 ms per
+  frame), while its mainloop runs at ~139 TOPS. Overlapping it with tensor work needs warp specialization, which the
+  register budget at 12 warps does not allow as is. A persistent kernel did not help (above).
+- Gemma down (6.4 ms): its producer (the gate/up epilogue) cannot know a row's scale over all 16384 columns, so it
+  keeps the per-64 fold; it also runs 48 tiles in two waves. Neither split-K nor stream-K paid off on this L2.
+- Decoder non-GEMM work, ~5.5 ms of 12.9: attention over 535 keys (9.6 µs/layer), the adaRMS fills, 6 grid
+  barriers per layer. The GEMM phases sit at the DRAM floor (7.3 ms); going below it needs fewer weight bytes per
+  step (128-element scale groups: −3% bytes; 3-bit: −25%, with an accuracy study).
+- SigLIP attention (1.2 ms) has f32-accumulated P·V; f16 P·V there would need the same accuracy check that failed
+  for Gemma.

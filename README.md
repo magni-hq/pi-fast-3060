@@ -9,20 +9,22 @@ hand-written integer kernels for a card that has no FP8/FP4 and only 8 GB of mem
 
 All numbers below are from an RTX 3060 **8 GB** (driver 580.126, 170 W) on an i5-9600K host. Latency uses FlashRT's
 protocol: 200 warmup and 1000 timed calls, from host numpy images in to host numpy actions out
-(`bench/e2e.py`, `bench/openpi_baseline.py`). Accuracy is the cosine similarity of the final unnormalized actions
-against openpi JAX, over 8 LIBERO fixture frames with fixed noise.
+(`bench/e2e.py`, `bench/openpi_baseline.py`). pi-fast-3060 and openpi PyTorch were run interleaved A-B-B-A on the
+same idle card (`scripts/remote/abba.sh`, `results/abba/`); both runs are listed. Accuracy is the cosine similarity
+of the final unnormalized actions against openpi JAX, over 8 LIBERO fixture frames with fixed noise.
 
 | engine | precision | p50 | p99 | actions cos vs openpi JAX (mean / worst frame) | peak VRAM |
 |---|---|---|---|---|---|
-| **pi-fast-3060** | W8A8 attention, W4A4 MLPs (prefix); W4A16 decoder | **55.54 ms** | 55.75 ms | 0.999861 / 0.999728 | 5.1 GB |
-| openpi PyTorch, `torch.compile` max-autotune | bf16 | 291.6 ms | 296.7 ms | 0.999995 (eager) | 7.55 GB |
+| **pi-fast-3060** | W8A8 attention, W4A4 MLPs (prefix); W4A16 decoder | **49.44 / 49.82 ms** | 49.87 / 49.98 ms | 0.999869 / 0.999757 | 4.8 GB |
+| openpi PyTorch, `torch.compile` max-autotune | bf16 | 291.5 / 290.7 ms | 294.9 / 292.6 ms | 0.999995 (eager) | 7.55 GB |
 | openpi JAX `policy.infer` | bf16 | 406.8 ms | 435.0 ms | reference | 7.6 GB* |
 
 \* JAX preallocates 95% of the card here (`XLA_PYTHON_CLIENT_MEM_FRACTION=0.95`); both openpi backends fit in 8 GB
 with little room to spare. FlashRT does not target SM86: its π0.5 paths are FP8/NVFP4 kernels for SM89 and newer.
 
-pi-fast-3060 is **5.3× faster than openpi PyTorch** and 7.3× faster than openpi JAX on this card. The GPU-only time
-of the frame graph is 55.46 ms, so host overhead is about 0.1 ms. Raw results are in `results/`.
+pi-fast-3060 is **5.9× faster than openpi PyTorch** and 8.2× faster than openpi JAX on this card. The GPU-only time
+of the frame graph is 49.6–49.7 ms, so host overhead is about 0.1 ms. The openpi JAX row is from an earlier run on
+the same machine (`results/baselines/`). Raw results are in `results/`.
 
 LIBERO-10 closed loop (500 episodes = 10 tasks × 50, openpi's `examples/libero` loop reproduced in
 `bench/libero_eval.py`, seed 7):
@@ -42,8 +44,8 @@ build differs only by fused RoPE and f16-accumulated SigLIP QKᵀ (cosine 0.9998
 
 | stage | time | bound by |
 |---|---|---|
-| SigLIP (2 views) + projector | 11.0 ms | int4/int8 tensor issue, L2 bandwidth |
-| Gemma-2B prefix (~525 tokens) | 30.4 ms | int4/int8 tensor issue, L2 bandwidth |
+| SigLIP (2 views) + projector | 10.0 ms | int4/int8 tensor issue, L2 bandwidth |
+| Gemma-2B prefix (~525 tokens) | 25.6 ms | int4/int8 tensor issue (gate/up alone: 11.0 ms) |
 | action decoder, 10 steps | 12.9 ms | GEMM phases at the DRAM floor (168 MB of int4 weights per step = 7.3 ms); the rest is attention, norms and barriers |
 
 The card's measured limits are 228 GB/s DRAM, ~600 GB/s aggregate L2, and 25.9 / 51.8 / 103.5 / 207 TOPS for
@@ -59,6 +61,12 @@ roofline are in [`docs/design.md`](docs/design.md); the engineering log, includi
   int4 weights. Every producer emits its consumer's quantized operand directly: the norm kernels, the attention
   epilogue, and the gelu / gelu·up GEMM epilogues (with an in-register Hadamard). The activation group scales fold
   into fp32 right after each MMA with one FADD + FFMA, by starting the s32 accumulators at 0x4B400000.
+- **Gemma gate/up: one activation scale per row.** Its RMSNorm producer owns whole rows, so it rotates each
+  2048-wide row by a full Hadamard (the 64-point transform, then a 16-point one across registers and one shuffle) and
+  quantizes it with a single int4 scale. The GEMM then accumulates in s32 over all of K with no per-group fold.
+- **int4 GEMM pipeline:** `cp.async` stages tracked by per-stage mbarriers (warps may run a k-tile apart instead of
+  meeting at a CTA barrier every k-tile); m16 fragments of zero padding rows are skipped. SigLIP's 512 rows are padded
+  to 576 so its narrow GEMMs fill the 28 SMs in one wave of 192-row tiles.
 - **Decoder: one persistent cooperative kernel for all 10 denoise steps** (`engine/csrc/decoder.cu`). The int4
   weights are pre-packed in MMA fragment order into one stream per block. A `cp.async` ring of 8.8 KB stages runs
   ahead across phases and grid barriers, so the GEMM phases run at the DRAM roofline. adaRMS modulation is
