@@ -23,6 +23,7 @@ VD, VL, VFF, VFFP = 1152, 27, 4304, 4352
 VDP = 1280  # SigLIP width padded to the 256-element int4 k-tile (fc1 input)
 D, L, FF = 2048, 18, 16384
 NP = 256
+ATT_SPLITS = int(__import__("os").environ.get("PF_ATT_SPLITS", "1"))  # Gemma attention key split (1: off, fastest)
 
 _PG = "paligemma_with_expert.paligemma."
 _VT = _PG + "model.vision_tower.vision_model."
@@ -166,6 +167,12 @@ class Prefix:
         inv = 1.0 / 10000.0 ** (torch.arange(0, 256, 2, dtype=torch.float32) / 256)
         ang = torch.arange(mp).float()[:, None] * inv[None, :]
         self.rope_cs = torch.stack([ang.cos(), ang.sin()], -1).to(dev).contiguous()
+        # Gemma attention key split: partial outputs, (m, l) and per-token-tile arrival counters
+        self.att_splits = ATT_SPLITS
+        nb = mp // 16
+        self.att_po = torch.zeros(self.att_splits * nb * 8 * 16 * 256, dtype=f16, device=dev)
+        self.att_ml = torch.zeros(self.att_splits * nb * 8 * 16 * 2, dtype=f32, device=dev)
+        self.att_cnt = torch.zeros(nb, dtype=torch.int32, device=dev)
 
     def set_prompt(self, tokens: torch.Tensor, n_valid_tokens: int):
         """tokens: padded prompt ids [n_rows - 512] (CPU). Only the prompt's embedding rows are ever read."""
@@ -209,7 +216,8 @@ class Prefix:
             if i == L - 1:
                 break
             check(self.lib.pf_gemma_attn2(ptr(self.q), ptr(self.kc[i]), ptr(self.vc[i]), ptr(self.a), ptr(self.a_s), n,
-                                          self.n_keys, mp, st), "gemma_attn2")  # writes the O-proj int8 input
+                                          self.n_keys, mp, self.att_splits, ptr(self.att_po), ptr(self.att_ml),
+                                          ptr(self.att_cnt), st), "gemma_attn2")  # writes the O-proj int8 input
             w["o"](self.a, self.a_s, self.x, EPI_RESID, m_valid=n)
             norm_quant4(1, self.x, w["ln_post"], None, self.a4, self.a4s, n)
             w["gu"](self.a4, self.a4s, self.h, EPI_GEGLU_Q4, out_scale=self.hs, m_valid=n)

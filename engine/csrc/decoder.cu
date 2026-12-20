@@ -383,8 +383,8 @@ __device__ void attention(const Params& p, int layer, int hp, int ks, int KS, ui
     }
     if (kb + AKS < k1) fetch(kb + AKS);  // next sub-chunk's loads overlap this one's compute
     __syncthreads();
-    {  // S tile: head hh, keys q4*8 .. +7 over 256 dims
-      float c[4] = {0.f, 0.f, 0.f, 0.f};
+    {  // S tile: head hh, keys q4*8 .. +7 over 256 dims (f16-accumulated: q is pre-scaled by 1/16; two chains)
+      uint32_t ch0[2] = {0u, 0u}, ch1[2] = {0u, 0u};
       const int arow = lane & 15;
       uint32_t abase = arow < T ? smem_u32(Qs + (hh * T + arow) * QSTR + (lane >> 4) * 16) : zero16();
       // B: K rows q4*8 + (lane & 7), 16-byte chunk (lane >> 3) covers dims 8*(lane>>3) within a 32-dim pair of k-steps
@@ -395,9 +395,12 @@ __device__ void attention(const Params& p, int layer, int hp, int ks, int KS, ui
         ldsm_x4(arow < T ? abase + kk * 64 : abase, a0[0], a0[1], a0[2], a0[3]);
         ldsm_x4(arow < T ? abase + kk * 64 + 32 : abase, a1[0], a1[1], a1[2], a1[3]);
         ldsm_x4(bbase + kk * 64, b[0], b[1], b[2], b[3]);
-        mma16816(c, a0, b[0], b[1]);
-        mma16816(c, a1, b[2], b[3]);
+        mma16816_h(ch0, a0, b[0], b[1]);
+        mma16816_h(ch1, a1, b[2], b[3]);
       }
+      const float2 x0 = __half22float2(*reinterpret_cast<__half2*>(&ch0[0])), y0 = __half22float2(*reinterpret_cast<__half2*>(&ch1[0]));
+      const float2 x1 = __half22float2(*reinterpret_cast<__half2*>(&ch0[1])), y1 = __half22float2(*reinterpret_cast<__half2*>(&ch1[1]));
+      const float c[4] = {x0.x + y0.x, x0.y + y0.y, x1.x + y1.x, x1.y + y1.y};
       float* Sr = S + hh * T * AKS;
       int key = q4 * 8 + tig * 2;
       Sr[gid * AKS + key] = kb + key < k1 ? c[0] : -INFINITY;
@@ -437,20 +440,27 @@ __device__ void attention(const Params& p, int layer, int hp, int ks, int KS, ui
       }
       const int arow = lane & 15;
       uint32_t pbase = arow < T ? smem_u32(P + (hh * T + arow) * (AKS + 8) + (lane >> 4) * 8) : zero16();
+      // P V over the sub-chunk's keys accumulated in f16 (2x tensor rate), then added to the f32 output
+      uint32_t a[AKS / 16][4];
 #pragma unroll
-      for (int kk = 0; kk < AKS / 16; kk++) {
-        uint32_t a[4];
-        ldsm_x4(arow < T ? pbase + kk * 32 : pbase, a[0], a[1], a[2], a[3]);
-        // V^T fragments: keys kk*16 + (lane & 15), dims chunk: two n8 tiles per ldmatrix.x4.trans
+      for (int kk = 0; kk < AKS / 16; kk++) ldsm_x4(arow < T ? pbase + kk * 32 : pbase, a[kk][0], a[kk][1], a[kk][2], a[kk][3]);
 #pragma unroll
-        for (int j = 0; j < 8; j += 2) {
+      for (int j = 0; j < 8; j += 2) {
+        uint32_t h0[2] = {0u, 0u}, h1[2] = {0u, 0u};
+#pragma unroll
+        for (int kk = 0; kk < AKS / 16; kk++) {
+          // V^T fragments: keys kk*16 + (lane & 15), dims chunk: two n8 tiles per ldmatrix.x4.trans
           uint32_t b[4];
           int key = kk * 16 + (lane & 7) + ((lane >> 3) & 1) * 8;
           int dim = q4 * 64 + j * 8 + (lane >> 4) * 8;
           ldsm_x4_t(smem_u32(Vs + key * QSTR + dim * 2), b[0], b[1], b[2], b[3]);
-          mma16816(o[j], a, b[0], b[1]);
-          mma16816(o[j + 1], a, b[2], b[3]);
+          mma16816_h(h0, a[kk], b[0], b[1]);
+          mma16816_h(h1, a[kk], b[2], b[3]);
         }
+        const float2 p0 = __half22float2(*reinterpret_cast<__half2*>(&h0[0])), p1 = __half22float2(*reinterpret_cast<__half2*>(&h0[1]));
+        const float2 r0 = __half22float2(*reinterpret_cast<__half2*>(&h1[0])), r1 = __half22float2(*reinterpret_cast<__half2*>(&h1[1]));
+        o[j][0] += p0.x; o[j][1] += p0.y; o[j][2] += p1.x; o[j][3] += p1.y;
+        o[j + 1][0] += r0.x; o[j + 1][1] += r0.y; o[j + 1][2] += r1.x; o[j + 1][3] += r1.y;
       }
     }
   }

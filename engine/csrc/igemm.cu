@@ -225,7 +225,10 @@ __global__ void __launch_bounds__(WARPS_M * 128, 1) igemm_kernel(Args p) {
   // int4: mbarrier pipeline. Every slot is filled up front; full[s] completes when all threads' copies of the slot
   // landed, empty[s] when all warps finished reading it. A slot is refilled one k-tile after it was consumed, so
   // warps may drift apart by a k-tile instead of meeting at a CTA barrier every k-tile.
-  constexpr bool MB = IG_MBAR && BITS == 4;
+#ifndef IG_MBAR8
+#define IG_MBAR8 0
+#endif
+  constexpr bool MB = IG_MBAR && (BITS == 4 || IG_MBAR8);
   __shared__ __align__(8) uint64_t bars[2 * STAGES];
   const uint32_t bar0 = smem_u32(bars);
   if constexpr (MB) {
