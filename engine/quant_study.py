@@ -50,7 +50,14 @@ class QLinear:
         self.w_group = w_group  # "same" = activation group; None = per output channel
 
     def __call__(self, x: torch.Tensor, w: torch.Tensor, kind: str) -> torch.Tensor:
-        a_bits, w_bits, group, had = self.mode(kind)
+        m = self.mode(kind)
+        if m is None or m[0] is None or len(m) == 4:  # (a_bits, w_bits, group, hadamard on group blocks)
+            a_bits, w_bits, group, had = m if m is not None else (None, None, None, False)
+            hb, ag = group, group
+        else:  # (a_bits, w_bits, act group or None = per row, hadamard block): per-channel int4 weights
+            a_bits, w_bits, ag, hb, _ = m
+            had = hb > 0
+            group = hb
         if a_bits is None:
             return x @ w.T
         pad = (-x.shape[-1]) % 128
@@ -58,10 +65,12 @@ class QLinear:
             x = F.pad(x, (0, pad))
             w = F.pad(w, (0, pad))
         if had:
-            Hm = hadamard(group, x.device)
-            x = (x.reshape(*x.shape[:-1], -1, group) @ Hm).reshape(x.shape)
-            w = (w.reshape(w.shape[0], -1, group) @ Hm).reshape(w.shape)
-        xa = fq(x, a_bits, group if a_bits == 4 else 128)
+            Hm = hadamard(hb, x.device)
+            x = (x.reshape(*x.shape[:-1], -1, hb) @ Hm).reshape(x.shape)
+            w = (w.reshape(w.shape[0], -1, hb) @ Hm).reshape(w.shape)
+        if len(m) == 5:
+            return fq(x, a_bits, ag) @ fq(w, w_bits, None).T
+        xa = fq(x, a_bits, ag if a_bits == 4 else 128)
         wg = getattr(self, "w_group", "same")
         wq = fq(w, w_bits, (group if wg == "same" else wg) if w_bits == 4 else None)
         return xa @ wq.T
@@ -78,8 +87,8 @@ def siglip(W, img, ql):
         a = torch.softmax(q @ k.transpose(1, 2) / math.sqrt(rp.VHD), -1) @ v
         x = x + ql(a.transpose(0, 1).reshape(rp.NP, rp.VD), W[f"v{i}.out_proj.w"], "attn") + W[f"v{i}.out_proj.b"]
         h = F.layer_norm(x, (rp.VD,), W[f"v{i}.layer_norm2.w"], W[f"v{i}.layer_norm2.b"], rp.LN_EPS)
-        h = F.gelu(ql(h, W[f"v{i}.fc1.w"], "mlp") + W[f"v{i}.fc1.b"], approximate="tanh")
-        x = x + ql(h, W[f"v{i}.fc2.w"], "mlp") + W[f"v{i}.fc2.b"]
+        h = F.gelu(ql(h, W[f"v{i}.fc1.w"], "fc1") + W[f"v{i}.fc1.b"], approximate="tanh")
+        x = x + ql(h, W[f"v{i}.fc2.w"], "fc2") + W[f"v{i}.fc2.b"]
     return F.layer_norm(x, (rp.VD,), W["post_ln.w"], W["post_ln.b"], rp.LN_EPS)
 
 
@@ -101,22 +110,33 @@ def gemma(W, x, ql):
         a = torch.softmax(q @ k.T / math.sqrt(rp.HD), -1) @ v
         x = x + ql(a.transpose(0, 1).reshape(n, rp.H * rp.HD), W[f"{i}.o_proj"], "attn")
         xn = rp.rms(x, W[f"{i}.post_attention_layernorm"])
-        gu = ql(xn, torch.cat([W[f"{i}.gate_proj"], W[f"{i}.up_proj"]]), "mlp")
+        gu = ql(xn, torch.cat([W[f"{i}.gate_proj"], W[f"{i}.up_proj"]]), "gu")
         g, u = gu.chunk(2, -1)
-        x = x + ql(F.gelu(g, approximate="tanh") * u, W[f"{i}.down_proj"], "mlp")
+        x = x + ql(F.gelu(g, approximate="tanh") * u, W[f"{i}.down_proj"], "dn")
     return ks, vs
+
+
+MLP = ("fc1", "fc2", "gu", "dn")
 
 
 def configs():
     w8 = (8, 8, 128, False)
+    cur = (4, 4, 64, 64, 0)  # the engine: int4 act groups of 64, Hadamard-64, per-channel int4 weights
+    out0 = {"engine": lambda kind: cur if kind in MLP else w8}
+    for hb in (64, 256, 2048):
+        out0[f"gu_row_h{hb}"] = lambda kind, hb=hb: (4, 4, None, hb, 0) if kind == "gu" else cur if kind in MLP else w8
+    out0["gu_fc1_row_h64"] = lambda kind: (4, 4, None, 64, 0) if kind in ("gu", "fc1") else cur if kind in MLP else w8
+    out0["gu_row_h2048_fc1_row_h128"] = lambda kind: ((4, 4, None, 2048, 0) if kind == "gu" else (4, 4, None, 128, 0)
+                                                      if kind == "fc1" else cur if kind in MLP else w8)
     out = {"fp32": lambda kind: (None, None, None, False), "w8a8": lambda kind: w8}
     for g in (64, 128):
-        out[f"mlp4_g{g}"] = lambda kind, g=g: (4, 4, g, False) if kind == "mlp" else w8
-        out[f"mlp4h_g{g}"] = lambda kind, g=g: (4, 4, g, True) if kind == "mlp" else w8
+        out[f"mlp4_g{g}"] = lambda kind, g=g: (4, 4, g, False) if kind in MLP else w8
+        out[f"mlp4h_g{g}"] = lambda kind, g=g: (4, 4, g, True) if kind in MLP else w8
         out[f"all4h_g{g}"] = lambda kind, g=g: (4, 4, g, True)
-    out["mlpw4a8"] = lambda kind: (8, 4, 64, False) if kind == "mlp" else w8
-    out["mlp4h_g64_wc"] = lambda kind: (4, 4, 64, True) if kind == "mlp" else w8
-    out["mlp4h_g32_wc"] = lambda kind: (4, 4, 32, True) if kind == "mlp" else w8
+    out["mlpw4a8"] = lambda kind: (8, 4, 64, False) if kind in MLP else w8
+    out["mlp4h_g64_wc"] = lambda kind: (4, 4, 64, True) if kind in MLP else w8
+    out.update(out0)
+    out["mlp4h_g32_wc"] = lambda kind: (4, 4, 32, True) if kind in MLP else w8
     out["all4h_g64_wc"] = lambda kind: (4, 4, 64, True)
     return out
 

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import ctypes
+import math
 
 import torch
 
@@ -80,10 +81,24 @@ def unpack4(b: torch.Tensor) -> torch.Tensor:
     return torch.stack([lo, hi], -1).reshape(*b.shape[:-1], b.shape[-1] * 2)
 
 
-def quant_weight_int4(w: torch.Tensor, hadamard: bool = True, grid: int = 17):
-    """w [N, K] -> (packed int4 [N, K/2], per-output-channel scale [N]): optional block Hadamard on K, symmetric
-    [-8, 7], clipping ratio chosen per row to minimize squared error."""
-    w = had64(w) if hadamard else w.float()
+def had_full(x: torch.Tensor, block: int | None = None) -> torch.Tensor:
+    """Orthonormal Sylvester Hadamard over the whole last dim (a power of two), or block-diagonal with `block`."""
+    n = block or x.shape[-1]
+    h = torch.ones(1, 1, device=x.device)
+    while h.shape[0] < n:
+        h = torch.cat([torch.cat([h, h], 1), torch.cat([h, -h], 1)], 0)
+    return (x.float().reshape(*x.shape[:-1], -1, n) @ (h / math.sqrt(n))).reshape(x.shape)
+
+
+def quant_weight_int4(w: torch.Tensor, hadamard: bool | int | str = True, grid: int = 17):
+    """w [N, K] -> (packed int4 [N, K/2], per-output-channel scale [N]): optional block Hadamard on K (True: 64-blocks,
+    "full": whole K), symmetric [-8, 7], clipping ratio chosen per row to minimize squared error."""
+    if hadamard == "full":
+        w = had_full(w)
+    elif isinstance(hadamard, int) and not isinstance(hadamard, bool):
+        w = had_full(w, hadamard)
+    else:
+        w = had64(w) if hadamard else w.float()
     amax = w.abs().amax(1, keepdim=True).clamp_min(1e-12)
     best_e = torch.full_like(amax, float("inf"))
     best_s = amax / 7.0
@@ -116,9 +131,10 @@ def dequant_act4(q: torch.Tensor, s: torch.Tensor) -> torch.Tensor:
     return (v.reshape(mp, k // 64, 64) * s.T[..., None]).reshape(mp, k)
 
 
-def norm_quant4(mode, x, w, b, out, scale, m, eps=1e-6):
-    """x f32 [Mp, K] -> int4 out [Mp, Kp/2] (Kp >= K: zero-padded columns), scales [Kp/64, Mp]."""
+def norm_quant4(mode, x, w, b, out, scale, m, eps=1e-6, hb=64):
+    """x f32 [Mp, K] -> int4 out [Mp, Kp/2] (Kp >= K: zero-padded columns), scales [Kp/64, Mp]; hb=2048: full-row
+    Hadamard (K = 2048) and one scale per row [Mp]."""
     mp = out.shape[0]
     k, kp = x.shape[1], out.shape[1] * 2
     check(lib("igemm").pf_norm_quant4(mode, ptr(x), ptr(w), ptr(b), ptr(out), ptr(scale), m, mp, k, kp,
-                                      ctypes.c_float(eps), stream()), "norm_quant4")
+                                      ctypes.c_float(eps), hb, stream()), "norm_quant4")

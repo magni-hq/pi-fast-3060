@@ -159,11 +159,14 @@ __global__ void __launch_bounds__(WARPS_M * 128, 1) igemm_kernel(Args p) {
   static_assert(WN % 2 == 0, "B ldmatrix.x4 loads n8 tile pairs");
   constexpr int EPB = 8 / BITS;                  // elements per byte
   constexpr int KSTEP_B = 32;                    // bytes of K per mma
-  constexpr int GROUP_B = GROUP / EPB;           // bytes per scale group
+  // GROUP == 0: one activation scale per row (int4 producers with a full-row Hadamard): the k-loop accumulates in
+  // s32 with no per-group fold, and the row scale is applied in the epilogue
+  constexpr bool ROWS = GROUP == 0;
+  constexpr int GROUP_B = (ROWS ? 64 : GROUP) / EPB;  // bytes per scale group
   constexpr int KSG = GROUP_B / KSTEP_B;         // mma k-steps per group
   constexpr int GPS = BK / GROUP_B;              // groups per stage
   static_assert(KSG >= 1 && GPS >= 1, "group must be 32..128 bytes");
-  constexpr int A_BYTES = BM * BK, B_BYTES = BN * BK, S_BYTES = GPS * BM * 4;
+  constexpr int A_BYTES = BM * BK, B_BYTES = BN * BK, S_BYTES = ROWS ? 0 : GPS * BM * 4;
   constexpr int STAGE_BYTES = A_BYTES + B_BYTES + S_BYTES;
 
   extern __shared__ __align__(128) uint8_t smem[];
@@ -197,7 +200,7 @@ __global__ void __launch_bounds__(WARPS_M * 128, 1) igemm_kernel(Args p) {
     b_go[i] = r * Kb + ch * 16;
     b_so[i] = A_BYTES + r * BK + (swz(r, ch, CH) << 4);
   }
-  const bool s_on = tid < GPS * BM / 4;
+  const bool s_on = !ROWS && tid < GPS * BM / 4;
   const int s_go = s_on ? (tid / (BM / 4)) * p.Mp + m0 + (tid % (BM / 4)) * 4 : 0;
   const uint32_t s_so = A_BYTES + B_BYTES + (s_on ? ((tid / (BM / 4)) * BM + (tid % (BM / 4)) * 4) * 4 : 0);
   const uint32_t smem0 = smem_u32(smem);
@@ -215,12 +218,16 @@ __global__ void __launch_bounds__(WARPS_M * 128, 1) igemm_kernel(Args p) {
   };
 
   float accf[WM][WN][4];
+  int accr[ROWS ? WM : 1][ROWS ? WN : 1][4];  // ROWS: s32 accumulators over the whole K
 #pragma unroll
   for (int i = 0; i < WM; i++)
 #pragma unroll
     for (int j = 0; j < WN; j++)
 #pragma unroll
-      for (int e = 0; e < 4; e++) accf[i][j][e] = 0.f;
+      for (int e = 0; e < 4; e++) {
+        accf[i][j][e] = 0.f;
+        if constexpr (ROWS) accr[i][j][e] = 0;
+      }
 
   // int4: mbarrier pipeline. Every slot is filled up front; full[s] completes when all threads' copies of the slot
   // landed, empty[s] when all warps finished reading it. A slot is refilled one k-tile after it was consumed, so
@@ -270,7 +277,25 @@ __global__ void __launch_bounds__(WARPS_M * 128, 1) igemm_kernel(Args p) {
     const uint8_t* st = smem + s_cur * STAGE_BYTES;
     const uint32_t a_s = smem_u32(st), b_s = smem_u32(st + A_BYTES);
     const float* s_s = reinterpret_cast<const float*>(st + A_BYTES + B_BYTES);
-    if constexpr (KSG == 1) {
+    if constexpr (ROWS) {
+#pragma unroll
+      for (int g = 0; g < GPS; g++) {
+        uint32_t af[WM][4], bf[WN][2];
+        const uint32_t ka = ((uint32_t)(g * 2) << 4) ^ a_xs, kb = ((uint32_t)(g * 2) << 4) ^ b_xs;
+#pragma unroll
+        for (int i = 0; i < WM; i++)
+          if (i < live) ldsm_x4(a_s + a_lane + i * 16 * BK + ka, af[i][0], af[i][1], af[i][2], af[i][3]);
+#pragma unroll
+        for (int j = 0; j < WN; j += 2)
+          ldsm_x4(a_s + b_lane + j * 8 * BK + kb, bf[j][0], bf[j][1], bf[j + 1][0], bf[j + 1][1]);
+#pragma unroll
+        for (int i = 0; i < WM; i++)
+          if (i < live)
+#pragma unroll
+            for (int j = 0; j < WN; j++) mma_int<BITS>(accr[i][j], af[i], bf[j]);
+      }
+      return;
+    } else if constexpr (KSG == 1) {
 #pragma unroll
       for (int g = 0; g < GPS; g++) {
         uint32_t af[WM][4], bf[WN][2];
@@ -382,6 +407,20 @@ __global__ void __launch_bounds__(WARPS_M * 128, 1) igemm_kernel(Args p) {
   __syncthreads();
 
   // ---------------------------------------------------------------------------------------------- epilogue
+  if constexpr (ROWS) {
+#pragma unroll
+    for (int i = 0; i < WM; i++) {
+      const int r = m0 + wm * (BM / WARPS_M) + i * 16 + gid;
+      const float s0 = p.sa[r], s1 = p.sa[r + 8];
+#pragma unroll
+      for (int j = 0; j < WN; j++) {
+        accf[i][j][0] = (float)accr[i][j][0] * s0;
+        accf[i][j][1] = (float)accr[i][j][1] * s0;
+        accf[i][j][2] = (float)accr[i][j][2] * s1;
+        accf[i][j][3] = (float)accr[i][j][3] * s1;
+      }
+    }
+  }
   const int tig = lane & 3;
   float sw[WN][2], bs[WN][2];
 #pragma unroll
@@ -564,8 +603,11 @@ __global__ void __launch_bounds__(WARPS_M * 128, 1) igemm_kernel(Args p) {
 
 template <int BITS, int GROUP, int EPI, int WARPS_M, int STAGES, int BK, int BN = 128>
 int launch(const Args& a, cudaStream_t st) {
-  constexpr int EPB = 8 / BITS, GPS = BK / (GROUP / EPB), BM = WARPS_M * 64;
-  constexpr int smem = STAGES * (BM * BK + BN * BK + GPS * BM * 4);
+  constexpr int EPB = 8 / BITS, GPS = BK / ((GROUP ? GROUP : 64) / EPB), BM = WARPS_M * 64;
+  constexpr int pipe = STAGES * (BM * BK + BN * BK + (GROUP ? GPS * BM * 4 : 0));
+  // the int4 gelu epilogues stage the output tile in the same shared memory
+  constexpr int stage_out = (EPI == 4 || EPI == 5) ? BM * ((EPI == 5 ? BN / 2 : BN) + 4) * 4 : 0;
+  constexpr int smem = pipe > stage_out ? pipe : stage_out;
   static_assert(smem <= 99 * 1024, "smem");
   auto k = igemm_kernel<BITS, GROUP, EPI, WARPS_M, STAGES, BK, BN>;
   static bool init = false;
@@ -667,7 +709,7 @@ __global__ void __launch_bounds__(256) norm_quant_kernel(const void* __restrict_
 
 // One warp per row: LayerNorm (mode 0) / RMSNorm (mode 1) -> Hadamard-64 per group -> int4 (2 per byte),
 // per-(row, 64) scales [K/64, Mp].
-template <int MODE, int NV>
+template <int MODE, int NV, int HB = 64>
 __global__ void __launch_bounds__(256) norm_quant4_kernel(const float* __restrict__ xin, const float* __restrict__ w, const float* __restrict__ b,
                                    uint8_t* __restrict__ out, float* __restrict__ scale, int M, int Mp, int K, int Kp,
                                    float eps) {
@@ -678,10 +720,14 @@ __global__ void __launch_bounds__(256) norm_quant4_kernel(const float* __restric
   constexpr int nv = NV;
   uint8_t* orow = out + (size_t)row * Kp / 2;
   for (int c = K / 2 + lane * 2; c < Kp / 2; c += 64) *reinterpret_cast<uint16_t*>(orow + c) = 0;
-  for (int g = K / 64 + lane; g < Kp / 64; g += 32) scale[(size_t)g * Mp + row] = 0.f;
+  if (HB == 64)
+    for (int g = K / 64 + lane; g < Kp / 64; g += 32) scale[(size_t)g * Mp + row] = 0.f;
   if (row >= M) {
     for (int i = 0; i < nv; i++) reinterpret_cast<uint16_t*>(orow)[i * 32 + lane] = 0;
-    for (int g = lane; g < K / 64; g += 32) scale[(size_t)g * Mp + row] = 0.f;
+    if (HB == 64)
+      for (int g = lane; g < K / 64; g += 32) scale[(size_t)g * Mp + row] = 0.f;
+    else if (lane == 0)
+      scale[row] = 0.f;
     return;
   }
   float4 v[MAXV];
@@ -720,11 +766,58 @@ __global__ void __launch_bounds__(256) norm_quant4_kernel(const float* __restric
         f[2] = v[i].z * rs * (1.f + ww.z); f[3] = v[i].w * rs * (1.f + ww.w);
       }
       fwht64<4>(f);
-      float sc;
-      uint32_t pk = quant4<4>(f, sc);
-      reinterpret_cast<uint16_t*>(orow)[i * 32 + lane] = (uint16_t)pk;
-      if ((lane & 15) == 0) scale[(size_t)(c / 64) * Mp + row] = sc;
+      if constexpr (HB == 64) {
+        float sc;
+        uint32_t pk = quant4<4>(f, sc);
+        reinterpret_cast<uint16_t*>(orow)[i * 32 + lane] = (uint16_t)pk;
+        if ((lane & 15) == 0) scale[(size_t)(c / 64) * Mp + row] = sc;
+      } else {
+        v[i] = make_float4(f[0], f[1], f[2], f[3]);
+      }
     }
+  if constexpr (HB != 64) {
+    // HB = 2048: H_2048 = H_32 (over the 64-blocks a = 2i + lane/16) x H_64 (done above): H_16 across this lane's i,
+    // then H_2 across lane bit 4; 1/sqrt(32) completes the orthonormal scaling. HB = 128: H_128 = H_2 (lane bit 4) x
+    // H_64 per i, 1/sqrt(2). Then one int4 scale per row.
+    static_assert(HB == 128 || NV == 16, "full-row Hadamard: K = 2048");
+#pragma unroll
+    for (int h = 1; h < (HB == 2048 ? 16 : 1); h <<= 1)
+#pragma unroll
+      for (int i = 0; i < 16; i++)
+        if (!(i & h)) {
+          float4 a = v[i], bq = v[i + h];
+          v[i] = make_float4(a.x + bq.x, a.y + bq.y, a.z + bq.z, a.w + bq.w);
+          v[i + h] = make_float4(a.x - bq.x, a.y - bq.y, a.z - bq.z, a.w - bq.w);
+        }
+    const bool hi = lane & 16;
+    const float r32 = HB == 2048 ? 0.17677669529663687f : 0.7071067811865476f;  // 1 / sqrt(32), 1 / sqrt(2)
+    float mx = 0.f;
+#pragma unroll
+    for (int i = 0; i < NV; i++) {
+      float4 o;
+      o.x = __shfl_xor_sync(0xffffffff, v[i].x, 16);
+      o.y = __shfl_xor_sync(0xffffffff, v[i].y, 16);
+      o.z = __shfl_xor_sync(0xffffffff, v[i].z, 16);
+      o.w = __shfl_xor_sync(0xffffffff, v[i].w, 16);
+      v[i].x = (hi ? o.x - v[i].x : v[i].x + o.x) * r32;
+      v[i].y = (hi ? o.y - v[i].y : v[i].y + o.y) * r32;
+      v[i].z = (hi ? o.z - v[i].z : v[i].z + o.z) * r32;
+      v[i].w = (hi ? o.w - v[i].w : v[i].w + o.w) * r32;
+      mx = fmaxf(mx, fmaxf(fmaxf(fabsf(v[i].x), fabsf(v[i].y)), fmaxf(fabsf(v[i].z), fabsf(v[i].w))));
+    }
+#pragma unroll
+    for (int o = 16; o; o >>= 1) mx = fmaxf(mx, __shfl_xor_sync(0xffffffff, mx, o));
+    const float inv = mx > 0.f ? 7.f / mx : 0.f;
+#pragma unroll
+    for (int i = 0; i < NV; i++) {
+      const float e[4] = {v[i].x, v[i].y, v[i].z, v[i].w};
+      uint32_t pk = 0;
+#pragma unroll
+      for (int k = 0; k < 4; k++) pk |= (uint32_t)(max(-8, min(7, __float2int_rn(e[k] * inv))) & 0xF) << (4 * k);
+      reinterpret_cast<uint16_t*>(orow)[i * 32 + lane] = (uint16_t)pk;
+    }
+    if (lane == 0) scale[row] = mx / 7.f;
+  }
 }
 
 }  // namespace
@@ -739,8 +832,18 @@ int pf_igemm_rope(const void* A, const float* sa, const void* B, const float* sw
 }
 
 int pf_norm_quant4(int mode, const float* x, const float* w, const float* b, void* out, float* scale, int M, int Mp,
-                   int K, int Kp, float eps, cudaStream_t st) {
+                   int K, int Kp, float eps, int hb, cudaStream_t st) {
   dim3 blk(256), grid((Mp + 7) / 8);
+  if (hb == 2048) {
+    if (mode != 1 || K != 2048 || Kp != 2048) return -1;
+    norm_quant4_kernel<1, 16, 2048><<<grid, blk, 0, st>>>(x, w, b, (uint8_t*)out, scale, M, Mp, K, Kp, eps);
+    return (int)cudaGetLastError();
+  }
+  if (hb == 128) {
+    if (mode != 0 || K != 1152) return -1;
+    norm_quant4_kernel<0, 9, 128><<<grid, blk, 0, st>>>(x, w, b, (uint8_t*)out, scale, M, Mp, K, Kp, eps);
+    return (int)cudaGetLastError();
+  }
   if (mode == 0 && K == 1152) norm_quant4_kernel<0, 9><<<grid, blk, 0, st>>>(x, w, b, (uint8_t*)out, scale, M, Mp, K, Kp, eps);
   else if (mode == 1 && K == 2048) norm_quant4_kernel<1, 16><<<grid, blk, 0, st>>>(x, w, b, (uint8_t*)out, scale, M, Mp, K, Kp, eps);
   else if (mode == 0 && K == 2048) norm_quant4_kernel<0, 16><<<grid, blk, 0, st>>>(x, w, b, (uint8_t*)out, scale, M, Mp, K, Kp, eps);
@@ -757,7 +860,7 @@ int pf_igemm(int bits, int group, int epi, const void* A, const float* sa, const
   const bool big = Mp % 192 == 0;
 #define L(BITS, G, E) if (bits == BITS && group == G && epi == E) return dispatch<BITS, G, E>(a, st, big);
   L(8, 128, 0) L(8, 128, 1) L(8, 128, 2) L(8, 128, 3) L(8, 128, 6) L(8, 64, 0) L(8, 64, 1) L(8, 64, 2) L(8, 64, 3)
-  L(4, 64, 0) L(4, 64, 1) L(4, 64, 4) L(4, 64, 5) L(4, 128, 0) L(4, 128, 1) L(4, 128, 5)
+  L(4, 64, 0) L(4, 64, 1) L(4, 64, 4) L(4, 64, 5) L(4, 0, 0) L(4, 0, 4) L(4, 0, 5) L(4, 128, 0) L(4, 128, 1) L(4, 128, 5)
 #undef L
   return -1;
 }
