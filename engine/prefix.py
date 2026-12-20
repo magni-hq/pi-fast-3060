@@ -46,8 +46,8 @@ class Lin4:
             self.b = torch.zeros(w.shape[0], device=w.device)
             self.b[:n] = b.float()
 
-    def __call__(self, a, a_s, out, epi, out_scale=None):
-        igemm(a, a_s, self.q, self.s, out, epi, bias=self.b, out_scale=out_scale, group=64, bits=4)
+    def __call__(self, a, a_s, out, epi, out_scale=None, m_valid=None):
+        igemm(a, a_s, self.q, self.s, out, epi, bias=self.b, out_scale=out_scale, group=64, bits=4, m_valid=m_valid)
 
 
 class Lin:
@@ -68,8 +68,8 @@ class Lin:
             self.b[:n] = b.float()
         self.n = w.shape[0]
 
-    def __call__(self, a, a_s, out, epi, out_scale=None, group=128):
-        igemm(a, a_s, self.q, self.s, out, epi, bias=self.b, out_scale=out_scale, group=group)
+    def __call__(self, a, a_s, out, epi, out_scale=None, group=128, m_valid=None):
+        igemm(a, a_s, self.q, self.s, out, epi, bias=self.b, out_scale=out_scale, group=group, m_valid=m_valid)
 
 
 def rope_interleave(w: torch.Tensor) -> torch.Tensor:
@@ -204,16 +204,16 @@ class Prefix:
         for i, w in enumerate(self.lm):
             norm_quant(1, self.x, w["ln_in"], None, self.a, self.a_s, n)
             check(lib("igemm").pf_igemm_rope(ptr(self.a), ptr(self.a_s), ptr(w["qkv"].q), ptr(w["qkv"].s), ptr(self.q),
-                                             ptr(self.kc[i]), ptr(self.vc[i]), ptr(self.rope_cs), mp, 2560, D, st),
+                                             ptr(self.kc[i]), ptr(self.vc[i]), ptr(self.rope_cs), mp, 2560, D, n, st),
                   "qkv+rope")
             if i == L - 1:
                 break
             check(self.lib.pf_gemma_attn2(ptr(self.q), ptr(self.kc[i]), ptr(self.vc[i]), ptr(self.a), ptr(self.a_s), n,
                                           self.n_keys, mp, st), "gemma_attn2")  # writes the O-proj int8 input
-            w["o"](self.a, self.a_s, self.x, EPI_RESID)
+            w["o"](self.a, self.a_s, self.x, EPI_RESID, m_valid=n)
             norm_quant4(1, self.x, w["ln_post"], None, self.a4, self.a4s, n)
-            w["gu"](self.a4, self.a4s, self.h, EPI_GEGLU_Q4, out_scale=self.hs)
-            w["down"](self.h, self.hs, self.x, EPI_RESID)
+            w["gu"](self.a4, self.a4s, self.h, EPI_GEGLU_Q4, out_scale=self.hs, m_valid=n)
+            w["down"](self.h, self.hs, self.x, EPI_RESID, m_valid=n)
 
     def __call__(self):
         self.vision()

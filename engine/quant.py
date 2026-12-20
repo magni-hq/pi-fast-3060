@@ -36,12 +36,12 @@ def dequant_act(q: torch.Tensor, s: torch.Tensor, group: int) -> torch.Tensor:
     return (q.float().reshape(mp, k // group, group) * s.T[..., None]).reshape(mp, k)
 
 
-def igemm(a_q, a_s, w_q, w_s, out, epi=EPI_F16, bias=None, out_scale=None, group=128, bits=8):
+def igemm(a_q, a_s, w_q, w_s, out, epi=EPI_F16, bias=None, out_scale=None, group=128, bits=8, m_valid=None):
     mp, kb = a_q.shape
     n = w_q.shape[0]
     k = kb * (8 // bits)
     check(lib("igemm").pf_igemm(bits, group, epi, ptr(a_q), ptr(a_s), ptr(w_q), ptr(w_s), ptr(bias), ptr(out),
-                                ptr(out_scale), mp, n, k, stream()), "igemm")
+                                ptr(out_scale), mp, n, k, m_valid or mp, stream()), "igemm")
 
 
 def norm_quant(mode, x, w, b, out, scale, m, group=128, eps=1e-6):

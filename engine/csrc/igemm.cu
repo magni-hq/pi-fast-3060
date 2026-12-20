@@ -119,10 +119,33 @@ enum Epi : int {
                     // position = row, q x 1/16 -> out f16 [Mp, 2048], k -> kc [Mp, 256], v -> vc [Mp, 256]
 };
 
+// mbarrier (sm_80+): per-stage full / empty barriers instead of one __syncthreads per k-tile
+__device__ __forceinline__ void mbar_init(uint32_t a, int count) {
+  asm volatile("mbarrier.init.shared.b64 [%0], %1;\n" ::"r"(a), "r"(count) : "memory");
+}
+__device__ __forceinline__ void mbar_arrive(uint32_t a) {
+  asm volatile("{\n.reg .b64 st;\nmbarrier.arrive.shared.b64 st, [%0];\n}\n" ::"r"(a) : "memory");
+}
+__device__ __forceinline__ void mbar_cp_arrive(uint32_t a) {
+  asm volatile("cp.async.mbarrier.arrive.noinc.shared.b64 [%0];\n" ::"r"(a) : "memory");
+}
+__device__ __forceinline__ void mbar_wait(uint32_t a, uint32_t parity) {
+  uint32_t done;
+  do {
+    asm volatile("{\n.reg .pred p;\nmbarrier.test_wait.parity.shared.b64 p, [%1], %2;\nselp.u32 %0, 1, 0, p;\n}\n"
+                 : "=r"(done) : "r"(a), "r"(parity) : "memory");
+  } while (!done);
+}
+
+#ifndef IG_MBAR
+#define IG_MBAR 1
+#endif
+
 struct Args {
   const int8_t* A; const float* sa; const int8_t* B; const float* sw; const float* bias;
   void* out; float* out_scale; int Mp, N, K;  // K in elements
   void* kc; void* vc; const float2* cs;      // EPI_ROPE: K/V cache rows and (cos, sin) [Mp][128]
+  int Mv;                                    // valid rows (<= Mp): m16 fragments wholly past Mv are skipped
 };
 
 // smem: per stage A [BM][128 B] + B [BN][128 B] + sa [GPS][BM] floats
@@ -199,10 +222,30 @@ __global__ void __launch_bounds__(WARPS_M * 128, 1) igemm_kernel(Args p) {
 #pragma unroll
       for (int e = 0; e < 4; e++) accf[i][j][e] = 0.f;
 
+  // int4: mbarrier pipeline. Every slot is filled up front; full[s] completes when all threads' copies of the slot
+  // landed, empty[s] when all warps finished reading it. A slot is refilled one k-tile after it was consumed, so
+  // warps may drift apart by a k-tile instead of meeting at a CTA barrier every k-tile.
+  constexpr bool MB = IG_MBAR && BITS == 4;
+  __shared__ __align__(8) uint64_t bars[2 * STAGES];
+  const uint32_t bar0 = smem_u32(bars);
+  if constexpr (MB) {
+    if (tid < STAGES) {
+      mbar_init(bar0 + tid * 8, THREADS);                        // full
+      mbar_init(bar0 + (STAGES + tid) * 8, WARPS_M * WARPS_N);   // empty
+    }
+    __syncthreads();
 #pragma unroll
-  for (int s = 0; s < STAGES - 1; s++) {
-    if (s < ktiles) load_stage(s, s);
-    cp_commit();
+    for (int s = 0; s < STAGES; s++)
+      if (s < ktiles) {
+        load_stage(s, s);
+        mbar_cp_arrive(bar0 + s * 8);
+      }
+  } else {
+#pragma unroll
+    for (int s = 0; s < STAGES - 1; s++) {
+      if (s < ktiles) load_stage(s, s);
+      cp_commit();
+    }
   }
 
   // ldmatrix lane addressing (row within a 16-row tile, 16-byte chunk within a 32-byte k-step)
@@ -217,20 +260,10 @@ __global__ void __launch_bounds__(WARPS_M * 128, 1) igemm_kernel(Args p) {
   const uint32_t a_lane = (wm * (BM / WARPS_M) + a_row) * BK, a_xs = (uint32_t)(a_ch ^ a_x) << 4;
   const uint32_t b_lane = A_BYTES + (wn * (BN / WARPS_N) + b_row) * BK, b_xs = (uint32_t)(b_ch ^ b_x) << 4;
   const int srow = wm * (BM / WARPS_M) + gid;
-  int s_rd = 0, s_wr = STAGES - 1;
-  for (int kt = 0; kt < ktiles; kt++) {
-    cp_wait<STAGES - 2>();
-    __syncthreads();
-    {
-      int nk = kt + STAGES - 1;
-#ifndef NOLOAD
-      if (nk < ktiles) load_stage(nk, s_wr);
-#endif
-      cp_commit();
-      s_wr = s_wr + 1 == STAGES ? 0 : s_wr + 1;
-    }
-    const int s_cur = s_rd;
-    s_rd = s_rd + 1 == STAGES ? 0 : s_rd + 1;
+  // m16 fragments of this warp that hold valid rows (padding rows are zero: skipping them is exact)
+  // (int4 only: in the int8 instantiations the extra branches cost more than they save)
+  const int live = BITS == 4 ? min(WM, max(0, (p.Mv - (m0 + wm * (BM / WARPS_M)) + 15) / 16)) : WM;
+  auto compute = [&](int s_cur) {
     const uint8_t* st = smem + s_cur * STAGE_BYTES;
     const uint32_t a_s = smem_u32(st), b_s = smem_u32(st + A_BYTES);
     const float* s_s = reinterpret_cast<const float*>(st + A_BYTES + B_BYTES);
@@ -240,12 +273,14 @@ __global__ void __launch_bounds__(WARPS_M * 128, 1) igemm_kernel(Args p) {
         uint32_t af[WM][4], bf[WN][2];
         const uint32_t ka = ((uint32_t)(g * 2) << 4) ^ a_xs, kb = ((uint32_t)(g * 2) << 4) ^ b_xs;
 #pragma unroll
-        for (int i = 0; i < WM; i++) ldsm_x4(a_s + a_lane + i * 16 * BK + ka, af[i][0], af[i][1], af[i][2], af[i][3]);
+        for (int i = 0; i < WM; i++)
+          if (i < live) ldsm_x4(a_s + a_lane + i * 16 * BK + ka, af[i][0], af[i][1], af[i][2], af[i][3]);
 #pragma unroll
         for (int j = 0; j < WN; j += 2)
           ldsm_x4(a_s + b_lane + j * 8 * BK + kb, bf[j][0], bf[j][1], bf[j + 1][0], bf[j + 1][1]);
 #pragma unroll
         for (int i = 0; i < WM; i++) {
+          if (i >= live) continue;
           const float s0 = s_s[g * BM + srow + i * 16], s1 = s_s[g * BM + srow + i * 16 + 8];
 #pragma unroll
           for (int j = 0; j < WN; j++) {
@@ -263,7 +298,7 @@ __global__ void __launch_bounds__(WARPS_M * 128, 1) igemm_kernel(Args p) {
           }
         }
       }
-      continue;
+      return;
     }
 #pragma unroll
     for (int g = 0; g < GPS; g++) {
@@ -280,17 +315,20 @@ __global__ void __launch_bounds__(WARPS_M * 128, 1) igemm_kernel(Args p) {
         const uint32_t ka = ((uint32_t)kc << 4) ^ a_xs, kb = ((uint32_t)kc << 4) ^ b_xs;
         uint32_t af[WM][4], bf[WN][2];
 #pragma unroll
-        for (int i = 0; i < WM; i++) ldsm_x4(a_s + a_lane + i * 16 * BK + ka, af[i][0], af[i][1], af[i][2], af[i][3]);
+        for (int i = 0; i < WM; i++)
+          if (i < live) ldsm_x4(a_s + a_lane + i * 16 * BK + ka, af[i][0], af[i][1], af[i][2], af[i][3]);
 #pragma unroll
         for (int j = 0; j < WN; j += 2)
           ldsm_x4(a_s + b_lane + j * 8 * BK + kb, bf[j][0], bf[j][1], bf[j + 1][0], bf[j + 1][1]);
 #pragma unroll
         for (int i = 0; i < WM; i++)
+          if (i < live)
 #pragma unroll
-          for (int j = 0; j < WN; j++) mma_int<BITS>(acci[i][j], af[i], bf[j]);
+            for (int j = 0; j < WN; j++) mma_int<BITS>(acci[i][j], af[i], bf[j]);
       }
 #pragma unroll
       for (int i = 0; i < WM; i++) {
+        if (i >= live) continue;
         int r = wm * (BM / WARPS_M) + i * 16 + gid;
         float s0 = s_s[g * BM + r], s1 = s_s[g * BM + r + 8];
 #pragma unroll
@@ -301,6 +339,40 @@ __global__ void __launch_bounds__(WARPS_M * 128, 1) igemm_kernel(Args p) {
           accf[i][j][3] = fmaf(__int_as_float(acci[i][j][3]) - MAGIC, s1, accf[i][j][3]);
         }
       }
+    }
+  };
+  if constexpr (MB) {
+    int slot = 0, ph = 0;  // slot / phase parity of tile kt
+    for (int kt = 0; kt < ktiles; kt++) {
+      mbar_wait(bar0 + slot * 8, ph);
+      compute(slot);
+      __syncwarp();
+      if (lane == 0) mbar_arrive(bar0 + (STAGES + slot) * 8);
+      // refill the slot of tile kt - 1 with tile kt - 1 + STAGES once every warp is done with tile kt - 1
+      if (kt >= 1 && kt - 1 + STAGES < ktiles) {
+        const int ps = slot == 0 ? STAGES - 1 : slot - 1, pph = slot == 0 ? ph ^ 1 : ph;
+        mbar_wait(bar0 + (STAGES + ps) * 8, pph);
+        load_stage(kt - 1 + STAGES, ps);
+        mbar_cp_arrive(bar0 + ps * 8);
+      }
+      if (++slot == STAGES) slot = 0, ph ^= 1;
+    }
+  } else {
+    int s_rd = 0, s_wr = STAGES - 1;
+    for (int kt = 0; kt < ktiles; kt++) {
+      cp_wait<STAGES - 2>();
+#ifndef NOSYNC
+      __syncthreads();
+#endif
+      int nk = kt + STAGES - 1;
+#ifndef NOLOAD
+      if (nk < ktiles) load_stage(nk, s_wr);
+#endif
+      cp_commit();
+      s_wr = s_wr + 1 == STAGES ? 0 : s_wr + 1;
+      const int s_cur = s_rd;
+      s_rd = s_rd + 1 == STAGES ? 0 : s_rd + 1;
+      compute(s_cur);
     }
   }
   cp_wait<0>();
@@ -407,18 +479,26 @@ __global__ void __launch_bounds__(WARPS_M * 128, 1) igemm_kernel(Args p) {
     __syncthreads();
     constexpr int VPL = OC / 32, NWARPS = WARPS_M * WARPS_N;
     const int ONB = (GEGLU ? p.N / 2 : p.N) / 2;  // output row bytes
-    for (int rl = warp; rl < BM; rl += NWARPS) {
-      float v[VPL];
+    // RU rows per warp at a time: the shuffle chains of independent rows interleave (latency-bound otherwise)
+    constexpr int RPW = BM / NWARPS, RU = RPW % 4 == 0 ? 4 : 1;
+    for (int it = 0; it < RPW; it += RU) {
+      float v[RU][VPL];
 #pragma unroll
-      for (int e = 0; e < VPL; e++) v[e] = tile[rl * OCP + lane * VPL + e];
-      fwht64<VPL>(v);
-      float sc;
-      uint32_t pk = quant4<VPL>(v, sc);
-      const int r = m0 + rl;
-      uint8_t* orow = reinterpret_cast<uint8_t*>(p.out) + (size_t)r * ONB + ntile * (OC / 2);
-      if constexpr (VPL == 2) orow[lane] = (uint8_t)pk;
-      else *reinterpret_cast<uint16_t*>(orow + lane * 2) = (uint16_t)pk;
-      if ((lane % (64 / VPL)) == 0) p.out_scale[(size_t)(ntile * (OC / 64) + lane / (64 / VPL)) * p.Mp + r] = sc;
+      for (int u = 0; u < RU; u++)
+#pragma unroll
+        for (int e = 0; e < VPL; e++) v[u][e] = tile[(warp + (it + u) * NWARPS) * OCP + lane * VPL + e];
+#pragma unroll
+      for (int u = 0; u < RU; u++) fwht64<VPL>(v[u]);
+#pragma unroll
+      for (int u = 0; u < RU; u++) {
+        float sc;
+        uint32_t pk = quant4<VPL>(v[u], sc);
+        const int r = m0 + warp + (it + u) * NWARPS;
+        uint8_t* orow = reinterpret_cast<uint8_t*>(p.out) + (size_t)r * ONB + ntile * (OC / 2);
+        if constexpr (VPL == 2) orow[lane] = (uint8_t)pk;
+        else *reinterpret_cast<uint16_t*>(orow + lane * 2) = (uint16_t)pk;
+        if ((lane % (64 / VPL)) == 0) p.out_scale[(size_t)(ntile * (OC / 64) + lane / (64 / VPL)) * p.Mp + r] = sc;
+      }
     }
   } else {
     // quantizing epilogues: per row, absmax over this block's output columns (4 N-warps) -> int8
@@ -650,8 +730,8 @@ extern "C" {
 
 // Gemma QKV with fused RoPE (EPI_ROPE): q -> out, k -> kc, v -> vc, cs = (cos, sin) per (row, dim)
 int pf_igemm_rope(const void* A, const float* sa, const void* B, const float* sw, void* q, void* kc, void* vc,
-                  const void* cs, int Mp, int N, int K, cudaStream_t st) {
-  Args a{(const int8_t*)A, sa, (const int8_t*)B, sw, nullptr, q, nullptr, Mp, N, K, kc, vc, (const float2*)cs};
+                  const void* cs, int Mp, int N, int K, int Mv, cudaStream_t st) {
+  Args a{(const int8_t*)A, sa, (const int8_t*)B, sw, nullptr, q, nullptr, Mp, N, K, kc, vc, (const float2*)cs, Mv};
   return dispatch<8, 128, 6>(a, st, Mp % 192 == 0);
 }
 
@@ -669,12 +749,12 @@ int pf_norm_quant4(int mode, const float* x, const float* w, const float* b, voi
 
 // bits 8 (4: f16/resid only); group 128 or 64; epi as above; 192-row tiles when Mp % 192 == 0, else 128
 int pf_igemm(int bits, int group, int epi, const void* A, const float* sa, const void* B, const float* sw,
-             const float* bias, void* out, float* out_scale, int Mp, int N, int K, cudaStream_t st) {
-  Args a{(const int8_t*)A, sa, (const int8_t*)B, sw, bias, out, out_scale, Mp, N, K, nullptr, nullptr, nullptr};
+             const float* bias, void* out, float* out_scale, int Mp, int N, int K, int Mv, cudaStream_t st) {
+  Args a{(const int8_t*)A, sa, (const int8_t*)B, sw, bias, out, out_scale, Mp, N, K, nullptr, nullptr, nullptr, Mv};
   const bool big = Mp % 192 == 0;
 #define L(BITS, G, E) if (bits == BITS && group == G && epi == E) return dispatch<BITS, G, E>(a, st, big);
   L(8, 128, 0) L(8, 128, 1) L(8, 128, 2) L(8, 128, 3) L(8, 128, 6) L(8, 64, 0) L(8, 64, 1) L(8, 64, 2) L(8, 64, 3)
-  L(4, 64, 0) L(4, 64, 1) L(4, 64, 4) L(4, 64, 5)
+  L(4, 64, 0) L(4, 64, 1) L(4, 64, 4) L(4, 64, 5) L(4, 128, 0) L(4, 128, 1) L(4, 128, 5)
 #undef L
   return -1;
 }
