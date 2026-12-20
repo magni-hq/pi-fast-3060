@@ -146,6 +146,7 @@ struct Args {
   void* out; float* out_scale; int Mp, N, K;  // K in elements
   void* kc; void* vc; const float2* cs;      // EPI_ROPE: K/V cache rows and (cos, sin) [Mp][128]
   int Mv;                                    // valid rows (<= Mp): m16 fragments wholly past Mv are skipped
+  int Mt;                                    // rows covered by tiles (<= Mp, 0: Mp); Mp stays the scale stride
 };
 
 // smem: per stage A [BM][128 B] + B [BN][128 B] + sa [GPS][BM] floats
@@ -615,8 +616,9 @@ int launch(const Args& a, cudaStream_t st) {
     cudaFuncSetAttribute(k, cudaFuncAttributeMaxDynamicSharedMemorySize, smem);
     init = true;
   }
-  if (a.Mp % BM || a.N % BN || (a.K / EPB) % BK) return 1;
-  dim3 grid(a.Mp / BM, a.N / BN);
+  const int mt = a.Mt ? a.Mt : a.Mp;
+  if (mt % BM || a.N % BN || (a.K / EPB) % BK) return 1;
+  dim3 grid(mt / BM, a.N / BN);
   k<<<grid, WARPS_M * 128, smem, st>>>(a);
   return (int)cudaGetLastError();
 }
@@ -828,7 +830,7 @@ extern "C" {
 // Gemma QKV with fused RoPE (EPI_ROPE): q -> out, k -> kc, v -> vc, cs = (cos, sin) per (row, dim)
 int pf_igemm_rope(const void* A, const float* sa, const void* B, const float* sw, void* q, void* kc, void* vc,
                   const void* cs, int Mp, int N, int K, int Mv, cudaStream_t st) {
-  Args a{(const int8_t*)A, sa, (const int8_t*)B, sw, nullptr, q, nullptr, Mp, N, K, kc, vc, (const float2*)cs, Mv};
+  Args a{(const int8_t*)A, sa, (const int8_t*)B, sw, nullptr, q, nullptr, Mp, N, K, kc, vc, (const float2*)cs, Mv, 0};
   return dispatch<8, 128, 6>(a, st, Mp % 192 == 0);
 }
 
@@ -856,9 +858,9 @@ int pf_norm_quant4(int mode, const float* x, const float* w, const float* b, voi
 
 // bits 8 (4: f16/resid only); group 128 or 64; epi as above; 192-row tiles when Mp % 192 == 0, else 128
 int pf_igemm(int bits, int group, int epi, const void* A, const float* sa, const void* B, const float* sw,
-             const float* bias, void* out, float* out_scale, int Mp, int N, int K, int Mv, cudaStream_t st) {
-  Args a{(const int8_t*)A, sa, (const int8_t*)B, sw, bias, out, out_scale, Mp, N, K, nullptr, nullptr, nullptr, Mv};
-  const bool big = Mp % 192 == 0;
+             const float* bias, void* out, float* out_scale, int Mp, int N, int K, int Mv, int Mt, cudaStream_t st) {
+  Args a{(const int8_t*)A, sa, (const int8_t*)B, sw, bias, out, out_scale, Mp, N, K, nullptr, nullptr, nullptr, Mv, Mt};
+  const bool big = (Mt ? Mt : Mp) % 192 == 0;
 #define L(BITS, G, E) if (bits == BITS && group == G && epi == E) return dispatch<BITS, G, E>(a, st, big);
   L(8, 128, 0) L(8, 128, 1) L(8, 128, 2) L(8, 128, 3) L(8, 128, 6) L(8, 64, 0) L(8, 64, 1) L(8, 64, 2) L(8, 64, 3)
   L(4, 64, 0) L(4, 64, 1) L(4, 64, 4) L(4, 64, 5) L(4, 0, 0) L(4, 0, 4) L(4, 0, 5) L(4, 128, 0) L(4, 128, 1) L(4, 128, 5)

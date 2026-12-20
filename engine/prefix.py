@@ -23,6 +23,7 @@ VD, VL, VFF, VFFP = 1152, 27, 4304, 4352
 VDP = 1280  # SigLIP width padded to the 256-element int4 k-tile (fc1 input)
 D, L, FF = 2048, 18, 16384
 NP = 256
+SMP = 576  # SigLIP rows padded (2 x 256 tokens -> 576): see Prefix buffers
 FC1_ROW = __import__("os").environ.get("PF_FC1_ROW", "0") == "1"  # SigLIP fc1 per-row (off: worst frame 0.99963)
 GU_ROW = __import__("os").environ.get("PF_GU_ROW", "1") == "1"  # gate/up: per-row act scale + Hadamard-2048
 ATT_SPLITS = int(__import__("os").environ.get("PF_ATT_SPLITS", "1"))  # Gemma attention key split (1: off, fastest)
@@ -53,9 +54,9 @@ class Lin4:
             self.b = torch.zeros(w.shape[0], device=w.device)
             self.b[:n] = b.float()
 
-    def __call__(self, a, a_s, out, epi, out_scale=None, m_valid=None):
+    def __call__(self, a, a_s, out, epi, out_scale=None, m_valid=None, m_tile=None):
         igemm(a, a_s, self.q, self.s, out, epi, bias=self.b, out_scale=out_scale, group=self.group, bits=4,
-              m_valid=m_valid)
+              m_valid=m_valid, m_tile=m_tile)
 
 
 class Lin:
@@ -76,8 +77,9 @@ class Lin:
             self.b[:n] = b.float()
         self.n = w.shape[0]
 
-    def __call__(self, a, a_s, out, epi, out_scale=None, group=128, m_valid=None):
-        igemm(a, a_s, self.q, self.s, out, epi, bias=self.b, out_scale=out_scale, group=group, m_valid=m_valid)
+    def __call__(self, a, a_s, out, epi, out_scale=None, group=128, m_valid=None, m_tile=None):
+        igemm(a, a_s, self.q, self.s, out, epi, bias=self.b, out_scale=out_scale, group=group, m_valid=m_valid,
+              m_tile=m_tile)
 
 
 def rope_interleave(w: torch.Tensor) -> torch.Tensor:
@@ -150,17 +152,20 @@ class Prefix:
         i8, f16, f32 = torch.int8, torch.float16, torch.float32
         mp = self.mp
         self.imgs = torch.zeros(2, 224, 224, 3, dtype=torch.uint8, device=dev)
-        self.vx = torch.zeros(512, VD, dtype=f32, device=dev)
-        self.s_a = torch.zeros(512, VD, dtype=i8, device=dev)
-        self.s_as = torch.zeros(VD // 128, 512, dtype=f32, device=dev)
+        # SigLIP activations are padded to SMP = 576 rows (zeros): fc2 and the attention output projection then run
+        # as 27 tiles of 192 rows (one wave on 28 SMs) instead of 36 of 128 (two); the others tile 512 rows by 128
+        smp = SMP
+        self.vx = torch.zeros(smp, VD, dtype=f32, device=dev)
+        self.s_a = torch.zeros(smp, VD, dtype=i8, device=dev)
+        self.s_as = torch.zeros(VD // 128, smp, dtype=f32, device=dev)
         self.s_qkv = torch.zeros(512, 3 * VD, dtype=f16, device=dev)
         self.s_att = torch.zeros(512, VD, dtype=f16, device=dev)
         u8 = torch.uint8
-        self.s_a4 = torch.zeros(512, VDP // 2, dtype=u8, device=dev)
-        self.s_a4s = torch.zeros(VDP // 64, 512, dtype=f32, device=dev)
-        self.s_a4r = torch.zeros(512, dtype=f32, device=dev)  # per-row scale (FC1_ROW)
-        self.s_h = torch.zeros(512, VFFP // 2, dtype=u8, device=dev)
-        self.s_hs = torch.zeros(VFFP // 64, 512, dtype=f32, device=dev)
+        self.s_a4 = torch.zeros(smp, VDP // 2, dtype=u8, device=dev)
+        self.s_a4s = torch.zeros(VDP // 64, smp, dtype=f32, device=dev)
+        self.s_a4r = torch.zeros(smp, dtype=f32, device=dev)  # per-row scale (FC1_ROW)
+        self.s_h = torch.zeros(smp, VFFP // 2, dtype=u8, device=dev)
+        self.s_hs = torch.zeros(VFFP // 64, smp, dtype=f32, device=dev)
         self.x = torch.zeros(mp, D, dtype=f32, device=dev)
         self.a = torch.zeros(mp, D, dtype=i8, device=dev)
         self.a_s = torch.zeros(D // 128, mp, dtype=f32, device=dev)
@@ -199,23 +204,23 @@ class Prefix:
         st = stream()
         img = self.imgs.float() / 255.0 * 2.0 - 1.0  # [2, 224, 224, 3]
         p = img.reshape(2, 16, 14, 16, 14, 3).permute(0, 1, 3, 5, 2, 4).reshape(512, 588).half()
-        self.vx.copy_((p @ self.patch_w.T).float() + self.patch_b + self.pos.repeat(2, 1))
+        self.vx[:512].copy_((p @ self.patch_w.T).float() + self.patch_b + self.pos.repeat(2, 1))
         for w in self.vis:
             norm_quant(0, self.vx, w["ln1"][0], w["ln1"][1], self.s_a, self.s_as, 512)
-            w["qkv"](self.s_a, self.s_as, self.s_qkv, EPI_F16)
+            w["qkv"](self.s_a, self.s_as, self.s_qkv, EPI_F16, m_tile=512)
             check(self.lib.pf_siglip_attn(ptr(self.s_qkv), ptr(self.s_att), st), "siglip_attn")
             norm_quant(2, self.s_att, None, None, self.s_a, self.s_as, 512)
-            w["o"](self.s_a, self.s_as, self.vx, EPI_RESID)
+            w["o"](self.s_a, self.s_as, self.vx, EPI_RESID, m_valid=512)
             if FC1_ROW:
                 norm_quant4(0, self.vx, w["ln2"][0], w["ln2"][1], self.s_a4, self.s_a4r, 512, hb=128)
-                w["fc1"](self.s_a4, self.s_a4r, self.s_h, EPI_GELU_Q4, out_scale=self.s_hs)
+                w["fc1"](self.s_a4, self.s_a4r, self.s_h, EPI_GELU_Q4, out_scale=self.s_hs, m_tile=512)
             else:
                 norm_quant4(0, self.vx, w["ln2"][0], w["ln2"][1], self.s_a4, self.s_a4s, 512)
-                w["fc1"](self.s_a4, self.s_a4s, self.s_h, EPI_GELU_Q4, out_scale=self.s_hs)
-            w["fc2"](self.s_h, self.s_hs, self.vx, EPI_RESID)
+                w["fc1"](self.s_a4, self.s_a4s, self.s_h, EPI_GELU_Q4, out_scale=self.s_hs, m_tile=512)
+            w["fc2"](self.s_h, self.s_hs, self.vx, EPI_RESID, m_valid=512)
         norm_quant(0, self.vx, self.post_ln[0], self.post_ln[1], self.s_a, self.s_as, 512)
         self.x[:512].zero_()
-        self.proj(self.s_a, self.s_as, self.x, EPI_RESID)  # writes rows [0, 512) of the Gemma residual
+        self.proj(self.s_a, self.s_as, self.x, EPI_RESID, m_tile=512)  # writes rows [0, 512) of the Gemma residual
 
     def gemma(self):
         st = stream()
