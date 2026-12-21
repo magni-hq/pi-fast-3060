@@ -819,7 +819,13 @@ __global__ void __launch_bounds__(256) norm_quant4_kernel(const float* __restric
 #pragma unroll
   for (int i = 0; i < MAXV; i++)
     if (i < nv) {
-      v[i] = reinterpret_cast<const float4*>(xin + (size_t)row * K)[i * 32 + lane];
+      if (MODE == 2) {  // f16 input, no normalization
+        const __half2* xr = reinterpret_cast<const __half2*>(reinterpret_cast<const __half*>(xin) + (size_t)row * K);
+        const float2 a = __half22float2(xr[(i * 32 + lane) * 2]), c = __half22float2(xr[(i * 32 + lane) * 2 + 1]);
+        v[i] = make_float4(a.x, a.y, c.x, c.y);
+      } else {
+        v[i] = reinterpret_cast<const float4*>(xin + (size_t)row * K)[i * 32 + lane];
+      }
       s += v[i].x + v[i].y + v[i].z + v[i].w;
       s2 += v[i].x * v[i].x + v[i].y * v[i].y + v[i].z * v[i].z + v[i].w * v[i].w;
     }
@@ -828,8 +834,9 @@ __global__ void __launch_bounds__(256) norm_quant4_kernel(const float* __restric
     s += __shfl_xor_sync(0xffffffff, s, o);
     s2 += __shfl_xor_sync(0xffffffff, s2, o);
   }
-  float mu = 0.f, rs;
-  if (MODE == 0) {
+  float mu = 0.f, rs = 1.f;
+  if (MODE == 2) {
+  } else if (MODE == 0) {
     mu = s / K;
     rs = rsqrtf(fmaxf(s2 / K - mu * mu, 0.f) + eps);
   } else {
@@ -839,13 +846,16 @@ __global__ void __launch_bounds__(256) norm_quant4_kernel(const float* __restric
   for (int i = 0; i < MAXV; i++)
     if (i < nv) {
       int c = (i * 32 + lane) * 4;
-      float4 ww = *reinterpret_cast<const float4*>(w + c);
       float f[4];
-      if (MODE == 0) {
+      if (MODE == 2) {
+        f[0] = v[i].x; f[1] = v[i].y; f[2] = v[i].z; f[3] = v[i].w;
+      } else if (MODE == 0) {
+        float4 ww = *reinterpret_cast<const float4*>(w + c);
         float4 bb = *reinterpret_cast<const float4*>(b + c);
         f[0] = (v[i].x - mu) * rs * ww.x + bb.x; f[1] = (v[i].y - mu) * rs * ww.y + bb.y;
         f[2] = (v[i].z - mu) * rs * ww.z + bb.z; f[3] = (v[i].w - mu) * rs * ww.w + bb.w;
       } else {
+        float4 ww = *reinterpret_cast<const float4*>(w + c);
         f[0] = v[i].x * rs * (1.f + ww.x); f[1] = v[i].y * rs * (1.f + ww.y);
         f[2] = v[i].z * rs * (1.f + ww.z); f[3] = v[i].w * rs * (1.f + ww.w);
       }
@@ -910,9 +920,10 @@ extern "C" {
 
 // Gemma QKV with fused RoPE (EPI_ROPE): q -> out, k -> kc, v -> vc, cs = (cos, sin) per (row, dim)
 int pf_igemm_rope(const void* A, const float* sa, const void* B, const float* sw, void* q, void* kc, void* vc,
-                  const void* cs, int Mp, int N, int K, int Mv, cudaStream_t st) {
+                  const void* cs, int Mp, int N, int K, int Mv, int bits, cudaStream_t st) {
   Args a{(const int8_t*)A, sa, (const int8_t*)B, sw, nullptr, q, nullptr, Mp, N, K, kc, vc, (const float2*)cs, Mv, 0};
-  return dispatch<8, 128, 6>(a, st, Mp % 192 == 0);
+  // bits 4: int4 operands with one activation scale per row (full-row Hadamard producer)
+  return bits == 4 ? dispatch<4, 0, 6>(a, st, Mp % 192 == 0) : dispatch<8, 128, 6>(a, st, Mp % 192 == 0);
 }
 
 int pf_norm_quant4(int mode, const float* x, const float* w, const float* b, void* out, float* scale, int M, int Mp,
@@ -932,6 +943,7 @@ int pf_norm_quant4(int mode, const float* x, const float* w, const float* b, voi
   else if (mode == 1 && K == 2048) norm_quant4_kernel<1, 16><<<grid, blk, 0, st>>>(x, w, b, (uint8_t*)out, scale, M, Mp, K, Kp, eps);
   else if (mode == 0 && K == 2048) norm_quant4_kernel<0, 16><<<grid, blk, 0, st>>>(x, w, b, (uint8_t*)out, scale, M, Mp, K, Kp, eps);
   else if (mode == 1 && K == 1152) norm_quant4_kernel<1, 9><<<grid, blk, 0, st>>>(x, w, b, (uint8_t*)out, scale, M, Mp, K, Kp, eps);
+  else if (mode == 2 && K == 1152) norm_quant4_kernel<2, 9><<<grid, blk, 0, st>>>(x, w, b, (uint8_t*)out, scale, M, Mp, K, Kp, eps);
   else return -1;
   return (int)cudaGetLastError();
 }

@@ -24,7 +24,12 @@ VDP = 1280  # SigLIP width padded to the 256-element int4 k-tile (fc1 input)
 D, L, FF = 2048, 18, 16384
 NP = 256
 SMP = 576  # SigLIP rows padded (2 x 256 tokens -> 576): see Prefix buffers
-FC1_ROW = __import__("os").environ.get("PF_FC1_ROW", "0") == "1"  # SigLIP fc1 per-row (off: worst frame 0.99963)
+_env = __import__("os").environ.get
+FC1_ROW = _env("PF_FC1_ROW", "1") == "1"  # SigLIP fc1: per-row act scale + Hadamard-128
+GQKV4 = _env("PF_GQKV4", "0") == "1"  # Gemma QKV: int4, per-row act scale + Hadamard-2048 (else W8A8)
+SQKV4 = _env("PF_SQKV4", "0") == "1"  # SigLIP QKV: int4, act groups of 64 + Hadamard-64 (else W8A8)
+SO4 = _env("PF_SO4", "0") == "1"  # SigLIP attention out-proj: int4, act groups of 64 + Hadamard-64 (else W8A8)
+GO4 = _env("PF_GO4", "0") == "1"  # Gemma attention out-proj: int4, act groups of 64 + Hadamard-64 (else W8A8)
 FC1_BIG = __import__("os").environ.get("PF_FC1_BIG", "1") == "1"  # SigLIP fc1 on 192-row 12x1 tiles
 GU_ROW = __import__("os").environ.get("PF_GU_ROW", "1") == "1"  # gate/up: per-row act scale + Hadamard-2048
 ATT_SPLITS = int(__import__("os").environ.get("PF_ATT_SPLITS", "1"))  # Gemma attention key split (1: off, fastest)
@@ -125,9 +130,12 @@ class Prefix:
             self.vis.append({
                 "ln1": (gw("layer_norm1").float(), gb("layer_norm1").float()),
                 "ln2": (gw("layer_norm2").float(), gb("layer_norm2").float()),
-                "qkv": Lin(torch.cat([gw("self_attn.q_proj"), gw("self_attn.k_proj"), gw("self_attn.v_proj")]),
-                           torch.cat([gb("self_attn.q_proj"), gb("self_attn.k_proj"), gb("self_attn.v_proj")])),
-                "o": Lin(gw("self_attn.out_proj"), gb("self_attn.out_proj")),
+                "qkv": (Lin4 if SQKV4 else Lin)(
+                    torch.cat([gw("self_attn.q_proj"), gw("self_attn.k_proj"), gw("self_attn.v_proj")]),
+                    torch.cat([gb("self_attn.q_proj"), gb("self_attn.k_proj"), gb("self_attn.v_proj")]),
+                    **({"k_pad": VDP} if SQKV4 else {})),
+                "o": (Lin4(gw("self_attn.out_proj"), gb("self_attn.out_proj"), k_pad=VDP) if SO4 else
+                      Lin(gw("self_attn.out_proj"), gb("self_attn.out_proj"))),
                 "fc1": Lin4(gw("mlp.fc1"), gb("mlp.fc1"), n_pad=VFFP, k_pad=VDP, row_scale=128 if FC1_ROW else False),
                 "fc2": Lin4(gw("mlp.fc2"), gb("mlp.fc2"), k_pad=VFFP),
             })
@@ -139,11 +147,13 @@ class Prefix:
             p = f"{_LM}layers.{i}."
             gw = lambda n: g(p + n + ".weight")  # noqa: E731
             d = {"ln_in": g(p + "input_layernorm.weight").float(),
-                 "qkv": Lin(rope_interleave(torch.cat([gw("self_attn.q_proj"), gw("self_attn.k_proj"),
-                                                       gw("self_attn.v_proj")])))}
+                 "qkv": (Lin4(rope_interleave(torch.cat([gw("self_attn.q_proj"), gw("self_attn.k_proj"),
+                                                         gw("self_attn.v_proj")])), row_scale=True) if GQKV4 else
+                         Lin(rope_interleave(torch.cat([gw("self_attn.q_proj"), gw("self_attn.k_proj"),
+                                                        gw("self_attn.v_proj")]))))}
             if i < L - 1:  # the decoder only reads layer 17's K/V
                 d["ln_post"] = g(p + "post_attention_layernorm.weight").float()
-                d["o"] = Lin(gw("self_attn.o_proj"))
+                d["o"] = Lin4(gw("self_attn.o_proj")) if GO4 else Lin(gw("self_attn.o_proj"))
                 d["gu"] = Lin4(geglu_interleave(gw("mlp.gate_proj"), gw("mlp.up_proj")), row_scale=GU_ROW)
                 d["down"] = Lin4(gw("mlp.down_proj"))
             self.lm.append(d)
@@ -215,14 +225,23 @@ class Prefix:
         p = img.reshape(2, 16, 14, 16, 14, 3).permute(0, 1, 3, 5, 2, 4).reshape(512, 588).half()
         self.vx[:512].copy_((p @ self.patch_w.T).float() + self.patch_b + self.pos.repeat(2, 1))
         for w in self.vis:
-            norm_quant(0, self.vx, w["ln1"][0], w["ln1"][1], self.s_a, self.s_as, 512)
-            w["qkv"](self.s_a, self.s_as, self.s_qkv, EPI_F16, m_tile=512)
+            if SQKV4:
+                norm_quant4(0, self.vx, w["ln1"][0], w["ln1"][1], self.s_a4, self.s_a4s, 512)
+                w["qkv"](self.s_a4, self.s_a4s, self.s_qkv, EPI_F16, m_tile=512)
+            else:
+                norm_quant(0, self.vx, w["ln1"][0], w["ln1"][1], self.s_a, self.s_as, 512)
+                w["qkv"](self.s_a, self.s_as, self.s_qkv, EPI_F16, m_tile=512)
             check(self.lib.pf_siglip_attn(ptr(self.s_qkv), ptr(self.s_att), st), "siglip_attn")
-            norm_quant(2, self.s_att, None, None, self.s_a, self.s_as, 512)
-            w["o"](self.s_a, self.s_as, self.vx, EPI_RESID, m_valid=512)
+            if SO4:
+                norm_quant4(2, self.s_att, None, None, self.s_a4, self.s_a4s, 512)
+                w["o"](self.s_a4, self.s_a4s, self.vx, EPI_RESID, m_valid=512)
+            else:
+                norm_quant(2, self.s_att, None, None, self.s_a, self.s_as, 512)
+                w["o"](self.s_a, self.s_as, self.vx, EPI_RESID, m_valid=512)
             if FC1_ROW:
                 norm_quant4(0, self.vx, w["ln2"][0], w["ln2"][1], self.s_a4, self.s_a4r, 512, hb=128)
-                w["fc1"](self.s_a4, self.s_a4r, self.s_h, EPI_GELU_Q4, out_scale=self.s_hs, m_tile=512)
+                w["fc1"](self.s_a4, self.s_a4r, self.s_h, EPI_GELU_Q4, out_scale=self.s_hs,
+                         m_tile=None if FC1_BIG else 512, m_valid=512)
             else:
                 norm_quant4(0, self.vx, w["ln2"][0], w["ln2"][1], self.s_a4, self.s_a4s, 512)
                 w["fc1"](self.s_a4, self.s_a4s, self.s_h, EPI_GELU_Q4, out_scale=self.s_hs,
@@ -237,16 +256,23 @@ class Prefix:
         self.x[512:].copy_(self.lang)
         n, mp = self.n_rows, self.mp
         for i, w in enumerate(self.lm):
-            norm_quant(1, self.x, w["ln_in"], None, self.a, self.a_s, n)
-            check(lib("igemm").pf_igemm_rope(ptr(self.a), ptr(self.a_s), ptr(w["qkv"].q), ptr(w["qkv"].s), ptr(self.q),
-                                             ptr(self.kc[i]), ptr(self.vc[i]), ptr(self.rope_cs), mp, 2560, D, n, st),
+            if GQKV4:
+                norm_quant4(1, self.x, w["ln_in"], None, self.a4, self.a4r, n, hb=2048)
+                qa, qs = self.a4, self.a4r
+            else:
+                norm_quant(1, self.x, w["ln_in"], None, self.a, self.a_s, n)
+                qa, qs = self.a, self.a_s
+            check(lib("igemm").pf_igemm_rope(ptr(qa), ptr(qs), ptr(w["qkv"].q), ptr(w["qkv"].s), ptr(self.q),
+                                             ptr(self.kc[i]), ptr(self.vc[i]), ptr(self.rope_cs), mp, 2560, D, n,
+                                             4 if GQKV4 else 8, st),
                   "qkv+rope")
             if i == L - 1:
                 break
-            check(self.lib.pf_gemma_attn2(ptr(self.q), ptr(self.kc[i]), ptr(self.vc[i]), ptr(self.a), ptr(self.a_s), n,
+            oa, osc = (self.a4, self.a4s) if GO4 else (self.a, self.a_s)
+            check(self.lib.pf_gemma_attn2(ptr(self.q), ptr(self.kc[i]), ptr(self.vc[i]), ptr(oa), ptr(osc), n,
                                           self.n_keys, mp, self.att_splits, ptr(self.att_po), ptr(self.att_ml),
-                                          ptr(self.att_cnt), st), "gemma_attn2")  # writes the O-proj int8 input
-            w["o"](self.a, self.a_s, self.x, EPI_RESID, m_valid=n)
+                                          ptr(self.att_cnt), 4 if GO4 else 8, st), "gemma_attn2")  # O-proj input
+            w["o"](oa, osc, self.x, EPI_RESID, m_valid=n)
             if GU_ROW:
                 norm_quant4(1, self.x, w["ln_post"], None, self.a4, self.a4r, n, hb=2048)
                 w["gu"](self.a4, self.a4r, self.h, EPI_GEGLU_Q4, out_scale=self.hs, m_valid=n)

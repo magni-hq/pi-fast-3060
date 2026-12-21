@@ -278,7 +278,7 @@ __global__ void __launch_bounds__(256, 1) gemma_attn2_kernel(const __half* __res
                                                           const __half* __restrict__ v, int8_t* __restrict__ out_q,
                                                           float* __restrict__ out_s, int n_keys, int Mp,
                                                           __half* __restrict__ part_o, float* __restrict__ part_ml,
-                                                          int* __restrict__ counter) {
+                                                          int* __restrict__ counter, int out_bits) {
   // Key split (gridDim.y = S > 1): block (x, y) covers chunks [y nch / S, (y + 1) nch / S); it writes its normalized
   // output (f16) and (m, l) per row and head, and the last of the S blocks of a token tile merges them and runs the
   // int8 epilogue. Fills the 28 SMs better than 33 whole-key blocks (two waves, the second nearly empty).
@@ -378,7 +378,7 @@ __global__ void __launch_bounds__(256, 1) gemma_attn2_kernel(const __half* __res
     for (int j = 0; j < 32; j++) {
       o[j][0] *= a0; o[j][1] *= a0; o[j][2] *= a1; o[j][3] *= a1;
     }
-#ifndef G2_PVF16  // f16-accumulated P V is ~20% faster but costs action accuracy (worst frame 0.99973 -> 0.99959)
+#ifdef G2_PVF32  // f32-accumulated P V (default: f16 per 32-key chunk, ~20% faster, within the accuracy noise floor)
 #pragma unroll
     for (int kk = 0; kk < 2; kk++) {
       uint32_t pa[4] = {pack_h2(s[2 * kk][0], s[2 * kk][1]), pack_h2(s[2 * kk][2], s[2 * kk][3]),
@@ -489,6 +489,66 @@ __global__ void __launch_bounds__(256, 1) gemma_attn2_kernel(const __half* __res
     i0 = 1.f / W0;
     i1 = 1.f / W1;
   }
+  if (out_bits == 4) {
+    // int4 with a Hadamard-64 per (row, 64 dims) for a W4A4 O-projection: group g4 = dims [64 g4, 64 g4 + 64) of this
+    // head; a lane holds 16 of them per row (n8 tiles j = 8 g4 + hi3, dims hi3*8 + tig*2 + e): 4 local butterfly stages
+    // and 2 quad shuffles. out_q: packed int4 [rows, 1024 B]; out_s: [32, Mp]
+    uint8_t* oq = reinterpret_cast<uint8_t*>(out_q);
+#pragma unroll
+    for (int hh = 0; hh < 2; hh++) {
+      const int r = t0 + gid + hh * 8;
+      const float inv_l = hh ? i1 : i0;
+#pragma unroll
+      for (int g4 = 0; g4 < 4; g4++) {
+        float v[16];
+#pragma unroll
+        for (int hi3 = 0; hi3 < 8; hi3++) {
+          v[hi3 << 1] = o[g4 * 8 + hi3][2 * hh];
+          v[1 | hi3 << 1] = o[g4 * 8 + hi3][2 * hh + 1];
+        }
+        auto local = [&](int hb) {
+#pragma unroll
+          for (int L = 0; L < 16; L++)
+            if (!(L & hb)) {
+              const float x0 = v[L], x1 = v[L | hb];
+              v[L] = x0 + x1;
+              v[L | hb] = x0 - x1;
+            }
+        };
+        local(1);
+#pragma unroll
+        for (int hl = 1; hl < 4; hl <<= 1) {
+          const bool hi = tig & hl;
+#pragma unroll
+          for (int L = 0; L < 16; L++) {
+            const float ot = __shfl_xor_sync(0xffffffff, v[L], hl);
+            v[L] = hi ? ot - v[L] : v[L] + ot;
+          }
+        }
+        local(2);
+        local(4);
+        local(8);
+        float mx = 0.f;
+#pragma unroll
+        for (int L = 0; L < 16; L++) {
+          v[L] *= 0.125f;
+          mx = fmaxf(mx, fabsf(v[L]));
+        }
+        mx = fmaxf(mx, __shfl_xor_sync(0xffffffff, mx, 1));
+        mx = fmaxf(mx, __shfl_xor_sync(0xffffffff, mx, 2));
+        const float qi = mx > 0.f ? 7.f / mx : 0.f;
+        uint8_t* orow = oq + (size_t)r * 1024 + warp * 128 + g4 * 32;
+#pragma unroll
+        for (int hi3 = 0; hi3 < 8; hi3++) {
+          const int lo = max(-8, min(7, __float2int_rn(v[hi3 << 1] * qi)));
+          const int hq = max(-8, min(7, __float2int_rn(v[1 | hi3 << 1] * qi)));
+          orow[hi3 * 4 + tig] = (uint8_t)((lo & 0xF) | (hq & 0xF) << 4);
+        }
+        if (tig == 0) out_s[(size_t)(warp * 4 + g4) * Mp + r] = mx * inv_l / 7.f;
+      }
+    }
+    return;
+  }
   // int8 quantization per (row, 128 dims): dims j*8 + tig*2 + {0,1}, groups j < 16 and j >= 16
 #pragma unroll
   for (int g = 0; g < 2; g++) {
@@ -577,7 +637,7 @@ int pf_gemma_attn(const void* q, const void* k, const void* v, void* out, int ro
 }
 
 int pf_gemma_attn2(const void* q, const void* k, const void* v, void* out_q, float* out_s, int rows, int n_keys, int Mp,
-                   int splits, void* part_o, float* part_ml, int* counter, cudaStream_t st) {
+                   int splits, void* part_o, float* part_ml, int* counter, int out_bits, cudaStream_t st) {
   static bool init = false;
   if (!init) {
     cudaFuncSetAttribute(gemma_attn2_kernel, cudaFuncAttributeMaxDynamicSharedMemorySize, G2_SMEM);
@@ -585,7 +645,7 @@ int pf_gemma_attn2(const void* q, const void* k, const void* v, void* out_q, flo
   }
   gemma_attn2_kernel<<<dim3((rows + 15) / 16, splits), 256, G2_SMEM, st>>>(
       (const __half*)q, (const __half*)k, (const __half*)v, (int8_t*)out_q, out_s, n_keys, Mp, (__half*)part_o, part_ml,
-      counter);
+      counter, out_bits);
   return (int)cudaGetLastError();
 }
 
