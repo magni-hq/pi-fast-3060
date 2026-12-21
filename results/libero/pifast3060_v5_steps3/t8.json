@@ -1,0 +1,452 @@
+[
+ {
+  "task_id": 8,
+  "task": "put both moka pots on the stove",
+  "episode": 0,
+  "success": true,
+  "steps": 416,
+  "policy_calls": 82,
+  "wall_s": 45.24606156349182
+ },
+ {
+  "task_id": 8,
+  "task": "put both moka pots on the stove",
+  "episode": 1,
+  "success": false,
+  "steps": 530,
+  "policy_calls": 104,
+  "wall_s": 53.29470944404602
+ },
+ {
+  "task_id": 8,
+  "task": "put both moka pots on the stove",
+  "episode": 2,
+  "success": false,
+  "steps": 530,
+  "policy_calls": 104,
+  "wall_s": 53.33307218551636
+ },
+ {
+  "task_id": 8,
+  "task": "put both moka pots on the stove",
+  "episode": 3,
+  "success": false,
+  "steps": 530,
+  "policy_calls": 104,
+  "wall_s": 52.37441611289978
+ },
+ {
+  "task_id": 8,
+  "task": "put both moka pots on the stove",
+  "episode": 4,
+  "success": false,
+  "steps": 530,
+  "policy_calls": 104,
+  "wall_s": 53.3593909740448
+ },
+ {
+  "task_id": 8,
+  "task": "put both moka pots on the stove",
+  "episode": 5,
+  "success": true,
+  "steps": 441,
+  "policy_calls": 87,
+  "wall_s": 43.60571575164795
+ },
+ {
+  "task_id": 8,
+  "task": "put both moka pots on the stove",
+  "episode": 6,
+  "success": false,
+  "steps": 530,
+  "policy_calls": 104,
+  "wall_s": 52.809760093688965
+ },
+ {
+  "task_id": 8,
+  "task": "put both moka pots on the stove",
+  "episode": 7,
+  "success": true,
+  "steps": 426,
+  "policy_calls": 84,
+  "wall_s": 43.10646891593933
+ },
+ {
+  "task_id": 8,
+  "task": "put both moka pots on the stove",
+  "episode": 8,
+  "success": false,
+  "steps": 530,
+  "policy_calls": 104,
+  "wall_s": 53.3694281578064
+ },
+ {
+  "task_id": 8,
+  "task": "put both moka pots on the stove",
+  "episode": 9,
+  "success": false,
+  "steps": 530,
+  "policy_calls": 104,
+  "wall_s": 52.76886034011841
+ },
+ {
+  "task_id": 8,
+  "task": "put both moka pots on the stove",
+  "episode": 10,
+  "success": true,
+  "steps": 387,
+  "policy_calls": 76,
+  "wall_s": 40.290974855422974
+ },
+ {
+  "task_id": 8,
+  "task": "put both moka pots on the stove",
+  "episode": 11,
+  "success": true,
+  "steps": 386,
+  "policy_calls": 76,
+  "wall_s": 37.572545289993286
+ },
+ {
+  "task_id": 8,
+  "task": "put both moka pots on the stove",
+  "episode": 12,
+  "success": true,
+  "steps": 405,
+  "policy_calls": 80,
+  "wall_s": 39.770609617233276
+ },
+ {
+  "task_id": 8,
+  "task": "put both moka pots on the stove",
+  "episode": 13,
+  "success": false,
+  "steps": 530,
+  "policy_calls": 104,
+  "wall_s": 53.70447540283203
+ },
+ {
+  "task_id": 8,
+  "task": "put both moka pots on the stove",
+  "episode": 14,
+  "success": true,
+  "steps": 394,
+  "policy_calls": 77,
+  "wall_s": 38.31681704521179
+ },
+ {
+  "task_id": 8,
+  "task": "put both moka pots on the stove",
+  "episode": 15,
+  "success": true,
+  "steps": 400,
+  "policy_calls": 79,
+  "wall_s": 39.7315878868103
+ },
+ {
+  "task_id": 8,
+  "task": "put both moka pots on the stove",
+  "episode": 16,
+  "success": true,
+  "steps": 418,
+  "policy_calls": 82,
+  "wall_s": 41.688429832458496
+ },
+ {
+  "task_id": 8,
+  "task": "put both moka pots on the stove",
+  "episode": 17,
+  "success": true,
+  "steps": 398,
+  "policy_calls": 78,
+  "wall_s": 39.847050189971924
+ },
+ {
+  "task_id": 8,
+  "task": "put both moka pots on the stove",
+  "episode": 18,
+  "success": true,
+  "steps": 420,
+  "policy_calls": 83,
+  "wall_s": 40.80525302886963
+ },
+ {
+  "task_id": 8,
+  "task": "put both moka pots on the stove",
+  "episode": 19,
+  "success": true,
+  "steps": 389,
+  "policy_calls": 76,
+  "wall_s": 39.97613716125488
+ },
+ {
+  "task_id": 8,
+  "task": "put both moka pots on the stove",
+  "episode": 20,
+  "success": false,
+  "steps": 530,
+  "policy_calls": 104,
+  "wall_s": 51.515175104141235
+ },
+ {
+  "task_id": 8,
+  "task": "put both moka pots on the stove",
+  "episode": 21,
+  "success": false,
+  "steps": 530,
+  "policy_calls": 104,
+  "wall_s": 53.003729820251465
+ },
+ {
+  "task_id": 8,
+  "task": "put both moka pots on the stove",
+  "episode": 22,
+  "success": false,
+  "steps": 530,
+  "policy_calls": 104,
+  "wall_s": 47.88210153579712
+ },
+ {
+  "task_id": 8,
+  "task": "put both moka pots on the stove",
+  "episode": 23,
+  "success": true,
+  "steps": 456,
+  "policy_calls": 90,
+  "wall_s": 40.85231566429138
+ },
+ {
+  "task_id": 8,
+  "task": "put both moka pots on the stove",
+  "episode": 24,
+  "success": true,
+  "steps": 406,
+  "policy_calls": 80,
+  "wall_s": 36.65569996833801
+ },
+ {
+  "task_id": 8,
+  "task": "put both moka pots on the stove",
+  "episode": 25,
+  "success": true,
+  "steps": 408,
+  "policy_calls": 80,
+  "wall_s": 35.745426416397095
+ },
+ {
+  "task_id": 8,
+  "task": "put both moka pots on the stove",
+  "episode": 26,
+  "success": true,
+  "steps": 408,
+  "policy_calls": 80,
+  "wall_s": 35.0981719493866
+ },
+ {
+  "task_id": 8,
+  "task": "put both moka pots on the stove",
+  "episode": 27,
+  "success": true,
+  "steps": 403,
+  "policy_calls": 79,
+  "wall_s": 31.597572565078735
+ },
+ {
+  "task_id": 8,
+  "task": "put both moka pots on the stove",
+  "episode": 28,
+  "success": true,
+  "steps": 417,
+  "policy_calls": 82,
+  "wall_s": 33.28462743759155
+ },
+ {
+  "task_id": 8,
+  "task": "put both moka pots on the stove",
+  "episode": 29,
+  "success": true,
+  "steps": 446,
+  "policy_calls": 88,
+  "wall_s": 28.927719831466675
+ },
+ {
+  "task_id": 8,
+  "task": "put both moka pots on the stove",
+  "episode": 30,
+  "success": true,
+  "steps": 451,
+  "policy_calls": 89,
+  "wall_s": 17.206910610198975
+ },
+ {
+  "task_id": 8,
+  "task": "put both moka pots on the stove",
+  "episode": 31,
+  "success": true,
+  "steps": 421,
+  "policy_calls": 83,
+  "wall_s": 11.910662174224854
+ },
+ {
+  "task_id": 8,
+  "task": "put both moka pots on the stove",
+  "episode": 32,
+  "success": true,
+  "steps": 439,
+  "policy_calls": 86,
+  "wall_s": 12.391077518463135
+ },
+ {
+  "task_id": 8,
+  "task": "put both moka pots on the stove",
+  "episode": 33,
+  "success": true,
+  "steps": 381,
+  "policy_calls": 75,
+  "wall_s": 10.830976486206055
+ },
+ {
+  "task_id": 8,
+  "task": "put both moka pots on the stove",
+  "episode": 34,
+  "success": false,
+  "steps": 530,
+  "policy_calls": 104,
+  "wall_s": 14.53829050064087
+ },
+ {
+  "task_id": 8,
+  "task": "put both moka pots on the stove",
+  "episode": 35,
+  "success": false,
+  "steps": 530,
+  "policy_calls": 104,
+  "wall_s": 13.177235841751099
+ },
+ {
+  "task_id": 8,
+  "task": "put both moka pots on the stove",
+  "episode": 36,
+  "success": true,
+  "steps": 511,
+  "policy_calls": 101,
+  "wall_s": 11.20987057685852
+ },
+ {
+  "task_id": 8,
+  "task": "put both moka pots on the stove",
+  "episode": 37,
+  "success": false,
+  "steps": 530,
+  "policy_calls": 104,
+  "wall_s": 10.983149766921997
+ },
+ {
+  "task_id": 8,
+  "task": "put both moka pots on the stove",
+  "episode": 38,
+  "success": false,
+  "steps": 530,
+  "policy_calls": 104,
+  "wall_s": 11.07237720489502
+ },
+ {
+  "task_id": 8,
+  "task": "put both moka pots on the stove",
+  "episode": 39,
+  "success": true,
+  "steps": 423,
+  "policy_calls": 83,
+  "wall_s": 8.772387504577637
+ },
+ {
+  "task_id": 8,
+  "task": "put both moka pots on the stove",
+  "episode": 40,
+  "success": true,
+  "steps": 418,
+  "policy_calls": 82,
+  "wall_s": 8.668712139129639
+ },
+ {
+  "task_id": 8,
+  "task": "put both moka pots on the stove",
+  "episode": 41,
+  "success": false,
+  "steps": 530,
+  "policy_calls": 104,
+  "wall_s": 11.024251461029053
+ },
+ {
+  "task_id": 8,
+  "task": "put both moka pots on the stove",
+  "episode": 42,
+  "success": false,
+  "steps": 530,
+  "policy_calls": 104,
+  "wall_s": 11.083824396133423
+ },
+ {
+  "task_id": 8,
+  "task": "put both moka pots on the stove",
+  "episode": 43,
+  "success": true,
+  "steps": 488,
+  "policy_calls": 96,
+  "wall_s": 10.164987087249756
+ },
+ {
+  "task_id": 8,
+  "task": "put both moka pots on the stove",
+  "episode": 44,
+  "success": true,
+  "steps": 373,
+  "policy_calls": 73,
+  "wall_s": 7.7527830600738525
+ },
+ {
+  "task_id": 8,
+  "task": "put both moka pots on the stove",
+  "episode": 45,
+  "success": true,
+  "steps": 374,
+  "policy_calls": 73,
+  "wall_s": 7.754913806915283
+ },
+ {
+  "task_id": 8,
+  "task": "put both moka pots on the stove",
+  "episode": 46,
+  "success": true,
+  "steps": 401,
+  "policy_calls": 79,
+  "wall_s": 8.332793951034546
+ },
+ {
+  "task_id": 8,
+  "task": "put both moka pots on the stove",
+  "episode": 47,
+  "success": false,
+  "steps": 530,
+  "policy_calls": 104,
+  "wall_s": 10.967792272567749
+ },
+ {
+  "task_id": 8,
+  "task": "put both moka pots on the stove",
+  "episode": 48,
+  "success": true,
+  "steps": 447,
+  "policy_calls": 88,
+  "wall_s": 9.272215127944946
+ },
+ {
+  "task_id": 8,
+  "task": "put both moka pots on the stove",
+  "episode": 49,
+  "success": false,
+  "steps": 530,
+  "policy_calls": 104,
+  "wall_s": 10.940043926239014
+ }
+]

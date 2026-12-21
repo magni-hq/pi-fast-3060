@@ -167,18 +167,67 @@ the action accuracy bar (worst frame ≈ 0.9997 vs openpi JAX).
     drops to 0.99963 (kept as an option `PF_FC1_ROW`, off).
   - int8 GEMMs on the mbarrier pipeline (192-row tiles only fit 2 stages): slower; 64-wide int8 N tiles: no gain.
 
+## 2026-12-21: v6 pass, and a fewer-denoise-step mode
+
+Two tracks, kept apart: (A) the openpi contract (10 denoise steps, action accuracy
+at the current bar); (B) fewer denoise steps, a different algorithm, reported as its own mode.
+
+- **Accuracy protocol v2.** While layering numerically equivalent kernels, the 8-frame worst-frame cosine moved by up
+  to 2.5e-4 (0.99976 → 0.99950) although the int4 codes matched to 1 − 7e-7. Toggling one change that leaves every
+  code identical and only moves some scales by one ulp (SigLIP fc1 on 192-row tiles) moved the worst frame by 5.5e-5
+  and max|err| from 0.04 to 0.07: the 45 quantized layers and 10 Euler steps amplify rounding-level differences.
+  Protocol v2 (`scripts/remote/accuracy.sh`): 64 samples (8 fixture frames × 8 noise draws, openpi JAX reference
+  `ref_jax_d8.npz` from `bench/reference_dump.py --draws 8`), run unperturbed and with 3 seeds of a ~1e-7 relative
+  perturbation of every weight scale (`PF_PERTURB`), which measures the noise floor; median / p25 / p10 averaged over
+  the 4 runs. (A few draws land in a different mode from JAX for every build, cosine ~0.83, so min and mean are not
+  used.) v5: median 0.999854, p25 0.999788, p10 0.999514; its perturbation runs spread over 0.99984–0.99988 (median),
+  0.99975–0.99981 (p25), 0.99923–0.99976 (p10). A change passes if it stays inside that spread.
+- **Kept (track A):**
+  - **12 × 1 warp layout** (each warp 16 rows × all 128 columns of a 192 × 128 tile) with the int4 gelu / gelu·up
+    epilogue done in registers: a row's 64-feature Hadamard group sits in one lane quad (16 values per lane), so the
+    Hadamard is 4 local butterfly stages and 2 quad shuffles, with no shared-memory staging and no block barrier.
+    Gate/up 643 → 571 µs (4 ring stages: 556 µs), Gemma down 373 → 353 µs (layout only), SigLIP fc1 on 192-row
+    tiles 2.58 → 2.40 ms per frame.
+  - **f16-accumulated P·V** (per 32 / 64-key chunk, into f32 running sums) in the Gemma and SigLIP prefix attention:
+    Gemma 2.6 → 2.0 ms, SigLIP 1.19 → 1.07 ms. **Per-row SigLIP fc1 scale** (Hadamard-128): −0.4 ms. All three had
+    been rejected in v5 on the 8-sample worst frame; under protocol v2 they sit inside the noise floor (e.g. both
+    attention changes together: median 0.999865, p25 0.999737, p10 0.999596).
+- **Tried and rejected (track A):**
+  - int4 attention projections (in the engine, protocol v2): Gemma QKV per-row with H_2048 −0.75 ms, but median
+    0.999762 / p25 0.999507 / p10 0.999322, below the noise floor on every seed; SigLIP qkv int4 g64 slower
+    (+0.25 ms) and lower; int4 out-projections save only 0.25 (Gemma) and 0.18 ms (SigLIP). All behind flags, off.
+    (The fp32 fake-quant study, 8 frames, pointed the same way for every variant.)
+  - int8 GEMMs: 12 × 1 layout slower (spills stay), 32-element groups with a per-MMA fold and 4 stages slower
+    (the fold is relatively twice as expensive per int8 MMA).
+  - Decoder attention as one pass per block over all 8 heads (warp = head, ~20 keys per block, Q fragments in
+    registers, no block barriers inside): correct, but slower (9.6 → 12.9 µs per layer) and the 28-way combine costs
+    5.8 µs instead of 1.7.
+- **Track B: fewer denoise steps** (same flow-matching Euler schedule, dt = −1/n; `--steps n` in `bench/e2e.py` and
+  the LIBERO server). Accuracy vs openpi JAX at 10 steps, 8 frames (v5 kernels, 8 GB card, 100-iteration latency):
+  10: 48.8 ms, cos 0.999869 / 0.999757; 8: 46.7 ms, 0.999871 / 0.999792; 6: 44.4 ms, 0.999833 / 0.999723;
+  5: 43.3 ms, 0.999794 / 0.999667; 4: 42.0 ms, 0.999717 / 0.999481; 3: 40.8 ms, 0.999572 / 0.999178;
+  2: 39.6 ms, 0.993 / 0.950; 1: 38.3 ms, 0.968 / 0.755. Each step costs ~1.1 ms; the prefix (~33 ms) is paid
+  regardless, so even one step cannot reach 30 ms, and 2 steps or fewer visibly change the actions.
+  LIBERO-10 (500 episodes, seed 7, v5 kernels, 12 GB RTX 3060: same SM86 code and numerics, its memory speed does not
+  enter LIBERO): 5 steps 473/500 = 94.6%, 4 steps 470/500 = 94.0%, 3 steps 464/500 = 92.8% (openpi JAX 92.2%,
+  ours at 10 steps 93.0%). Final-build latency (`results/abba6/`): 5 steps 40.75 ms, 4 steps 39.48, 3 steps 38.12.
+- **Result (track A), A-B-B-A against openpi PyTorch `torch.compile`** (`results/abba6/`): pi-fast-3060 p50
+  **46.93 / 47.18 ms** (p99 47.34 / 47.38), openpi 295.25 / 295.14 ms: 6.27×. Accuracy (protocol v2, 4-run
+  averages): median 0.999865, p25 0.999737, p10 0.999596. **LIBERO-10 on the final build: 468/500 = 93.6%**
+  (tasks 0–9 = 48, 50, 50, 49, 50, 49, 46, 49, 29, 48; 12 GB RTX 3060).
+- **Why not 30 ms:** at 10 steps the decoder alone has a 7.3 ms DRAM floor and the prefix is ~33 ms of int4/int8
+  tensor work at 60–70% of the measured MMA peaks; at 1 step the frame is still ~37 ms. Reaching 30 ms needs the
+  prefix itself ~25% cheaper: the int4 attention projections that would provide part of that fail the accuracy floor
+  (above), and the int4 MLP mainloops are within ~30% of their measured fold/ldmatrix bound.
+
 ## Open follow-ups (measured headroom)
 
-State after v5 (per frame, `bench/prof_frame.py`): decoder 12.9 ms, Gemma gate/up 11.0, down 6.4, Gemma attention
-2.6, SigLIP fc1 2.6, Gemma QKV 2.6, SigLIP qkv 2.0, Gemma O 2.0, norms 2.4, SigLIP fc2 1.65, SigLIP attention 1.2.
+State after v6 (per frame): decoder 12.8 ms, Gemma gate/up 9.4, down 6.0, int8 attention projections ~7.6 (Gemma
+QKV 2.6, O 2.0, SigLIP qkv 2.0, O 1.3), SigLIP fc1 2.2, Gemma attention 2.0, norms 2.3, SigLIP fc2 1.7, SigLIP
+attention 1.1.
 
-- Gate/up epilogue (gelu·up, Hadamard-64, int4) still costs ~90–150 µs of the 648 µs call (≈ 1.5–2.5 ms per
-  frame), while its mainloop runs at ~139 TOPS. Overlapping it with tensor work needs warp specialization, which the
-  register budget at 12 warps does not allow as is. A persistent kernel did not help (above).
-- Gemma down (6.4 ms): its producer (the gate/up epilogue) cannot know a row's scale over all 16384 columns, so it
-  keeps the per-64 fold; it also runs 48 tiles in two waves. Neither split-K nor stream-K paid off on this L2.
-- Decoder non-GEMM work, ~5.5 ms of 12.9: attention over 535 keys (9.6 µs/layer), the adaRMS fills, 6 grid
-  barriers per layer. The GEMM phases sit at the DRAM floor (7.3 ms); going below it needs fewer weight bytes per
-  step (128-element scale groups: −3% bytes; 3-bit: −25%, with an accuracy study).
-- SigLIP attention (1.2 ms) has f32-accumulated P·V; f16 P·V there would need the same accuracy check that failed
-  for Gemma.
+- int8 attention projections run at 40–55 of 103 TOPS (192-row tiles spill and fit only 2 stages; 60 / 48 / 36
+  tiles leave wave tails on 28 SMs). Every restructuring tried so far was slower; int4 fails the accuracy floor.
+- Decoder non-GEMM work (~5.5 ms at 10 steps): attention 9.6 µs/layer, 6 grid barriers per layer; flag-based
+  dependencies instead of 4 of the barriers are the next candidate (~0.5 ms estimated).
+- Gate/up mainloop ~139 TOPS against a measured ~150–160 TOPS bound for its fold-free / ldmatrix-fed pattern.

@@ -1,0 +1,452 @@
+[
+ {
+  "task_id": 9,
+  "task": "put the yellow and white mug in the microwave and close it",
+  "episode": 0,
+  "success": true,
+  "steps": 291,
+  "policy_calls": 57,
+  "wall_s": 31.43340802192688
+ },
+ {
+  "task_id": 9,
+  "task": "put the yellow and white mug in the microwave and close it",
+  "episode": 1,
+  "success": true,
+  "steps": 256,
+  "policy_calls": 50,
+  "wall_s": 25.926589965820312
+ },
+ {
+  "task_id": 9,
+  "task": "put the yellow and white mug in the microwave and close it",
+  "episode": 2,
+  "success": true,
+  "steps": 246,
+  "policy_calls": 48,
+  "wall_s": 24.460252046585083
+ },
+ {
+  "task_id": 9,
+  "task": "put the yellow and white mug in the microwave and close it",
+  "episode": 3,
+  "success": true,
+  "steps": 289,
+  "policy_calls": 56,
+  "wall_s": 29.125776529312134
+ },
+ {
+  "task_id": 9,
+  "task": "put the yellow and white mug in the microwave and close it",
+  "episode": 4,
+  "success": true,
+  "steps": 378,
+  "policy_calls": 74,
+  "wall_s": 38.07386875152588
+ },
+ {
+  "task_id": 9,
+  "task": "put the yellow and white mug in the microwave and close it",
+  "episode": 5,
+  "success": true,
+  "steps": 299,
+  "policy_calls": 58,
+  "wall_s": 29.898824214935303
+ },
+ {
+  "task_id": 9,
+  "task": "put the yellow and white mug in the microwave and close it",
+  "episode": 6,
+  "success": true,
+  "steps": 253,
+  "policy_calls": 49,
+  "wall_s": 25.651523113250732
+ },
+ {
+  "task_id": 9,
+  "task": "put the yellow and white mug in the microwave and close it",
+  "episode": 7,
+  "success": true,
+  "steps": 251,
+  "policy_calls": 49,
+  "wall_s": 25.52576518058777
+ },
+ {
+  "task_id": 9,
+  "task": "put the yellow and white mug in the microwave and close it",
+  "episode": 8,
+  "success": true,
+  "steps": 269,
+  "policy_calls": 52,
+  "wall_s": 27.825496673583984
+ },
+ {
+  "task_id": 9,
+  "task": "put the yellow and white mug in the microwave and close it",
+  "episode": 9,
+  "success": true,
+  "steps": 368,
+  "policy_calls": 72,
+  "wall_s": 37.1349401473999
+ },
+ {
+  "task_id": 9,
+  "task": "put the yellow and white mug in the microwave and close it",
+  "episode": 10,
+  "success": true,
+  "steps": 262,
+  "policy_calls": 51,
+  "wall_s": 26.600768566131592
+ },
+ {
+  "task_id": 9,
+  "task": "put the yellow and white mug in the microwave and close it",
+  "episode": 11,
+  "success": true,
+  "steps": 262,
+  "policy_calls": 51,
+  "wall_s": 26.118578672409058
+ },
+ {
+  "task_id": 9,
+  "task": "put the yellow and white mug in the microwave and close it",
+  "episode": 12,
+  "success": true,
+  "steps": 252,
+  "policy_calls": 49,
+  "wall_s": 25.70052456855774
+ },
+ {
+  "task_id": 9,
+  "task": "put the yellow and white mug in the microwave and close it",
+  "episode": 13,
+  "success": true,
+  "steps": 259,
+  "policy_calls": 50,
+  "wall_s": 26.200200080871582
+ },
+ {
+  "task_id": 9,
+  "task": "put the yellow and white mug in the microwave and close it",
+  "episode": 14,
+  "success": true,
+  "steps": 309,
+  "policy_calls": 60,
+  "wall_s": 30.607719659805298
+ },
+ {
+  "task_id": 9,
+  "task": "put the yellow and white mug in the microwave and close it",
+  "episode": 15,
+  "success": true,
+  "steps": 284,
+  "policy_calls": 55,
+  "wall_s": 28.569199085235596
+ },
+ {
+  "task_id": 9,
+  "task": "put the yellow and white mug in the microwave and close it",
+  "episode": 16,
+  "success": true,
+  "steps": 250,
+  "policy_calls": 49,
+  "wall_s": 25.53424596786499
+ },
+ {
+  "task_id": 9,
+  "task": "put the yellow and white mug in the microwave and close it",
+  "episode": 17,
+  "success": true,
+  "steps": 255,
+  "policy_calls": 50,
+  "wall_s": 26.93871021270752
+ },
+ {
+  "task_id": 9,
+  "task": "put the yellow and white mug in the microwave and close it",
+  "episode": 18,
+  "success": true,
+  "steps": 359,
+  "policy_calls": 70,
+  "wall_s": 36.87825059890747
+ },
+ {
+  "task_id": 9,
+  "task": "put the yellow and white mug in the microwave and close it",
+  "episode": 19,
+  "success": true,
+  "steps": 286,
+  "policy_calls": 56,
+  "wall_s": 28.885133504867554
+ },
+ {
+  "task_id": 9,
+  "task": "put the yellow and white mug in the microwave and close it",
+  "episode": 20,
+  "success": true,
+  "steps": 333,
+  "policy_calls": 65,
+  "wall_s": 33.218234062194824
+ },
+ {
+  "task_id": 9,
+  "task": "put the yellow and white mug in the microwave and close it",
+  "episode": 21,
+  "success": true,
+  "steps": 252,
+  "policy_calls": 49,
+  "wall_s": 25.547711610794067
+ },
+ {
+  "task_id": 9,
+  "task": "put the yellow and white mug in the microwave and close it",
+  "episode": 22,
+  "success": true,
+  "steps": 306,
+  "policy_calls": 60,
+  "wall_s": 31.131622552871704
+ },
+ {
+  "task_id": 9,
+  "task": "put the yellow and white mug in the microwave and close it",
+  "episode": 23,
+  "success": false,
+  "steps": 530,
+  "policy_calls": 104,
+  "wall_s": 53.81649374961853
+ },
+ {
+  "task_id": 9,
+  "task": "put the yellow and white mug in the microwave and close it",
+  "episode": 24,
+  "success": true,
+  "steps": 257,
+  "policy_calls": 50,
+  "wall_s": 26.227166652679443
+ },
+ {
+  "task_id": 9,
+  "task": "put the yellow and white mug in the microwave and close it",
+  "episode": 25,
+  "success": true,
+  "steps": 317,
+  "policy_calls": 62,
+  "wall_s": 33.04272794723511
+ },
+ {
+  "task_id": 9,
+  "task": "put the yellow and white mug in the microwave and close it",
+  "episode": 26,
+  "success": true,
+  "steps": 453,
+  "policy_calls": 89,
+  "wall_s": 45.93347096443176
+ },
+ {
+  "task_id": 9,
+  "task": "put the yellow and white mug in the microwave and close it",
+  "episode": 27,
+  "success": true,
+  "steps": 304,
+  "policy_calls": 59,
+  "wall_s": 31.027575254440308
+ },
+ {
+  "task_id": 9,
+  "task": "put the yellow and white mug in the microwave and close it",
+  "episode": 28,
+  "success": true,
+  "steps": 257,
+  "policy_calls": 50,
+  "wall_s": 25.848198175430298
+ },
+ {
+  "task_id": 9,
+  "task": "put the yellow and white mug in the microwave and close it",
+  "episode": 29,
+  "success": true,
+  "steps": 258,
+  "policy_calls": 50,
+  "wall_s": 25.642112970352173
+ },
+ {
+  "task_id": 9,
+  "task": "put the yellow and white mug in the microwave and close it",
+  "episode": 30,
+  "success": true,
+  "steps": 290,
+  "policy_calls": 57,
+  "wall_s": 28.42709970474243
+ },
+ {
+  "task_id": 9,
+  "task": "put the yellow and white mug in the microwave and close it",
+  "episode": 31,
+  "success": true,
+  "steps": 240,
+  "policy_calls": 47,
+  "wall_s": 24.952640056610107
+ },
+ {
+  "task_id": 9,
+  "task": "put the yellow and white mug in the microwave and close it",
+  "episode": 32,
+  "success": true,
+  "steps": 260,
+  "policy_calls": 51,
+  "wall_s": 26.66178059577942
+ },
+ {
+  "task_id": 9,
+  "task": "put the yellow and white mug in the microwave and close it",
+  "episode": 33,
+  "success": true,
+  "steps": 245,
+  "policy_calls": 48,
+  "wall_s": 25.111058235168457
+ },
+ {
+  "task_id": 9,
+  "task": "put the yellow and white mug in the microwave and close it",
+  "episode": 34,
+  "success": true,
+  "steps": 381,
+  "policy_calls": 75,
+  "wall_s": 38.50431442260742
+ },
+ {
+  "task_id": 9,
+  "task": "put the yellow and white mug in the microwave and close it",
+  "episode": 35,
+  "success": true,
+  "steps": 277,
+  "policy_calls": 54,
+  "wall_s": 24.51560354232788
+ },
+ {
+  "task_id": 9,
+  "task": "put the yellow and white mug in the microwave and close it",
+  "episode": 36,
+  "success": true,
+  "steps": 263,
+  "policy_calls": 51,
+  "wall_s": 23.70941686630249
+ },
+ {
+  "task_id": 9,
+  "task": "put the yellow and white mug in the microwave and close it",
+  "episode": 37,
+  "success": false,
+  "steps": 530,
+  "policy_calls": 104,
+  "wall_s": 48.88466763496399
+ },
+ {
+  "task_id": 9,
+  "task": "put the yellow and white mug in the microwave and close it",
+  "episode": 38,
+  "success": true,
+  "steps": 311,
+  "policy_calls": 61,
+  "wall_s": 27.979142427444458
+ },
+ {
+  "task_id": 9,
+  "task": "put the yellow and white mug in the microwave and close it",
+  "episode": 39,
+  "success": true,
+  "steps": 265,
+  "policy_calls": 52,
+  "wall_s": 24.54545831680298
+ },
+ {
+  "task_id": 9,
+  "task": "put the yellow and white mug in the microwave and close it",
+  "episode": 40,
+  "success": true,
+  "steps": 285,
+  "policy_calls": 56,
+  "wall_s": 23.215932607650757
+ },
+ {
+  "task_id": 9,
+  "task": "put the yellow and white mug in the microwave and close it",
+  "episode": 41,
+  "success": true,
+  "steps": 279,
+  "policy_calls": 54,
+  "wall_s": 21.71439552307129
+ },
+ {
+  "task_id": 9,
+  "task": "put the yellow and white mug in the microwave and close it",
+  "episode": 42,
+  "success": true,
+  "steps": 247,
+  "policy_calls": 48,
+  "wall_s": 16.723146200180054
+ },
+ {
+  "task_id": 9,
+  "task": "put the yellow and white mug in the microwave and close it",
+  "episode": 43,
+  "success": true,
+  "steps": 307,
+  "policy_calls": 60,
+  "wall_s": 15.545557498931885
+ },
+ {
+  "task_id": 9,
+  "task": "put the yellow and white mug in the microwave and close it",
+  "episode": 44,
+  "success": false,
+  "steps": 530,
+  "policy_calls": 104,
+  "wall_s": 23.72722625732422
+ },
+ {
+  "task_id": 9,
+  "task": "put the yellow and white mug in the microwave and close it",
+  "episode": 45,
+  "success": true,
+  "steps": 282,
+  "policy_calls": 55,
+  "wall_s": 8.324829816818237
+ },
+ {
+  "task_id": 9,
+  "task": "put the yellow and white mug in the microwave and close it",
+  "episode": 46,
+  "success": true,
+  "steps": 251,
+  "policy_calls": 49,
+  "wall_s": 7.089564323425293
+ },
+ {
+  "task_id": 9,
+  "task": "put the yellow and white mug in the microwave and close it",
+  "episode": 47,
+  "success": true,
+  "steps": 240,
+  "policy_calls": 47,
+  "wall_s": 6.806088447570801
+ },
+ {
+  "task_id": 9,
+  "task": "put the yellow and white mug in the microwave and close it",
+  "episode": 48,
+  "success": false,
+  "steps": 530,
+  "policy_calls": 104,
+  "wall_s": 15.186973094940186
+ },
+ {
+  "task_id": 9,
+  "task": "put the yellow and white mug in the microwave and close it",
+  "episode": 49,
+  "success": true,
+  "steps": 242,
+  "policy_calls": 47,
+  "wall_s": 6.6259472370147705
+ }
+]

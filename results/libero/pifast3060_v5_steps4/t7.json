@@ -1,0 +1,452 @@
+[
+ {
+  "task_id": 7,
+  "task": "put both the alphabet soup and the cream cheese box in the basket",
+  "episode": 0,
+  "success": true,
+  "steps": 305,
+  "policy_calls": 60,
+  "wall_s": 32.18427610397339
+ },
+ {
+  "task_id": 7,
+  "task": "put both the alphabet soup and the cream cheese box in the basket",
+  "episode": 1,
+  "success": true,
+  "steps": 277,
+  "policy_calls": 54,
+  "wall_s": 28.057055473327637
+ },
+ {
+  "task_id": 7,
+  "task": "put both the alphabet soup and the cream cheese box in the basket",
+  "episode": 2,
+  "success": true,
+  "steps": 262,
+  "policy_calls": 51,
+  "wall_s": 25.6690833568573
+ },
+ {
+  "task_id": 7,
+  "task": "put both the alphabet soup and the cream cheese box in the basket",
+  "episode": 3,
+  "success": true,
+  "steps": 252,
+  "policy_calls": 49,
+  "wall_s": 25.683006286621094
+ },
+ {
+  "task_id": 7,
+  "task": "put both the alphabet soup and the cream cheese box in the basket",
+  "episode": 4,
+  "success": true,
+  "steps": 271,
+  "policy_calls": 53,
+  "wall_s": 27.306142807006836
+ },
+ {
+  "task_id": 7,
+  "task": "put both the alphabet soup and the cream cheese box in the basket",
+  "episode": 5,
+  "success": true,
+  "steps": 264,
+  "policy_calls": 51,
+  "wall_s": 26.691627740859985
+ },
+ {
+  "task_id": 7,
+  "task": "put both the alphabet soup and the cream cheese box in the basket",
+  "episode": 6,
+  "success": true,
+  "steps": 296,
+  "policy_calls": 58,
+  "wall_s": 29.985010385513306
+ },
+ {
+  "task_id": 7,
+  "task": "put both the alphabet soup and the cream cheese box in the basket",
+  "episode": 7,
+  "success": true,
+  "steps": 242,
+  "policy_calls": 47,
+  "wall_s": 24.567800521850586
+ },
+ {
+  "task_id": 7,
+  "task": "put both the alphabet soup and the cream cheese box in the basket",
+  "episode": 8,
+  "success": true,
+  "steps": 264,
+  "policy_calls": 51,
+  "wall_s": 26.674548625946045
+ },
+ {
+  "task_id": 7,
+  "task": "put both the alphabet soup and the cream cheese box in the basket",
+  "episode": 9,
+  "success": true,
+  "steps": 253,
+  "policy_calls": 49,
+  "wall_s": 25.89867663383484
+ },
+ {
+  "task_id": 7,
+  "task": "put both the alphabet soup and the cream cheese box in the basket",
+  "episode": 10,
+  "success": true,
+  "steps": 264,
+  "policy_calls": 51,
+  "wall_s": 26.32988953590393
+ },
+ {
+  "task_id": 7,
+  "task": "put both the alphabet soup and the cream cheese box in the basket",
+  "episode": 11,
+  "success": true,
+  "steps": 273,
+  "policy_calls": 53,
+  "wall_s": 27.751583099365234
+ },
+ {
+  "task_id": 7,
+  "task": "put both the alphabet soup and the cream cheese box in the basket",
+  "episode": 12,
+  "success": true,
+  "steps": 247,
+  "policy_calls": 48,
+  "wall_s": 24.612617015838623
+ },
+ {
+  "task_id": 7,
+  "task": "put both the alphabet soup and the cream cheese box in the basket",
+  "episode": 13,
+  "success": true,
+  "steps": 231,
+  "policy_calls": 45,
+  "wall_s": 22.565874338150024
+ },
+ {
+  "task_id": 7,
+  "task": "put both the alphabet soup and the cream cheese box in the basket",
+  "episode": 14,
+  "success": true,
+  "steps": 270,
+  "policy_calls": 53,
+  "wall_s": 26.509986877441406
+ },
+ {
+  "task_id": 7,
+  "task": "put both the alphabet soup and the cream cheese box in the basket",
+  "episode": 15,
+  "success": true,
+  "steps": 245,
+  "policy_calls": 48,
+  "wall_s": 23.351722240447998
+ },
+ {
+  "task_id": 7,
+  "task": "put both the alphabet soup and the cream cheese box in the basket",
+  "episode": 16,
+  "success": true,
+  "steps": 268,
+  "policy_calls": 52,
+  "wall_s": 26.71486496925354
+ },
+ {
+  "task_id": 7,
+  "task": "put both the alphabet soup and the cream cheese box in the basket",
+  "episode": 17,
+  "success": true,
+  "steps": 243,
+  "policy_calls": 47,
+  "wall_s": 24.38919734954834
+ },
+ {
+  "task_id": 7,
+  "task": "put both the alphabet soup and the cream cheese box in the basket",
+  "episode": 18,
+  "success": true,
+  "steps": 222,
+  "policy_calls": 43,
+  "wall_s": 21.831680059432983
+ },
+ {
+  "task_id": 7,
+  "task": "put both the alphabet soup and the cream cheese box in the basket",
+  "episode": 19,
+  "success": true,
+  "steps": 269,
+  "policy_calls": 52,
+  "wall_s": 26.15804624557495
+ },
+ {
+  "task_id": 7,
+  "task": "put both the alphabet soup and the cream cheese box in the basket",
+  "episode": 20,
+  "success": true,
+  "steps": 244,
+  "policy_calls": 47,
+  "wall_s": 24.39884042739868
+ },
+ {
+  "task_id": 7,
+  "task": "put both the alphabet soup and the cream cheese box in the basket",
+  "episode": 21,
+  "success": true,
+  "steps": 296,
+  "policy_calls": 58,
+  "wall_s": 29.860545873641968
+ },
+ {
+  "task_id": 7,
+  "task": "put both the alphabet soup and the cream cheese box in the basket",
+  "episode": 22,
+  "success": true,
+  "steps": 241,
+  "policy_calls": 47,
+  "wall_s": 24.2622013092041
+ },
+ {
+  "task_id": 7,
+  "task": "put both the alphabet soup and the cream cheese box in the basket",
+  "episode": 23,
+  "success": true,
+  "steps": 282,
+  "policy_calls": 55,
+  "wall_s": 28.702452659606934
+ },
+ {
+  "task_id": 7,
+  "task": "put both the alphabet soup and the cream cheese box in the basket",
+  "episode": 24,
+  "success": true,
+  "steps": 279,
+  "policy_calls": 54,
+  "wall_s": 27.76711916923523
+ },
+ {
+  "task_id": 7,
+  "task": "put both the alphabet soup and the cream cheese box in the basket",
+  "episode": 25,
+  "success": true,
+  "steps": 266,
+  "policy_calls": 52,
+  "wall_s": 26.80470037460327
+ },
+ {
+  "task_id": 7,
+  "task": "put both the alphabet soup and the cream cheese box in the basket",
+  "episode": 26,
+  "success": true,
+  "steps": 243,
+  "policy_calls": 47,
+  "wall_s": 24.70155906677246
+ },
+ {
+  "task_id": 7,
+  "task": "put both the alphabet soup and the cream cheese box in the basket",
+  "episode": 27,
+  "success": true,
+  "steps": 262,
+  "policy_calls": 51,
+  "wall_s": 26.353320837020874
+ },
+ {
+  "task_id": 7,
+  "task": "put both the alphabet soup and the cream cheese box in the basket",
+  "episode": 28,
+  "success": true,
+  "steps": 249,
+  "policy_calls": 48,
+  "wall_s": 25.350242376327515
+ },
+ {
+  "task_id": 7,
+  "task": "put both the alphabet soup and the cream cheese box in the basket",
+  "episode": 29,
+  "success": true,
+  "steps": 265,
+  "policy_calls": 52,
+  "wall_s": 26.732014417648315
+ },
+ {
+  "task_id": 7,
+  "task": "put both the alphabet soup and the cream cheese box in the basket",
+  "episode": 30,
+  "success": true,
+  "steps": 247,
+  "policy_calls": 48,
+  "wall_s": 25.1650607585907
+ },
+ {
+  "task_id": 7,
+  "task": "put both the alphabet soup and the cream cheese box in the basket",
+  "episode": 31,
+  "success": true,
+  "steps": 312,
+  "policy_calls": 61,
+  "wall_s": 31.867502450942993
+ },
+ {
+  "task_id": 7,
+  "task": "put both the alphabet soup and the cream cheese box in the basket",
+  "episode": 32,
+  "success": true,
+  "steps": 288,
+  "policy_calls": 56,
+  "wall_s": 28.927891492843628
+ },
+ {
+  "task_id": 7,
+  "task": "put both the alphabet soup and the cream cheese box in the basket",
+  "episode": 33,
+  "success": false,
+  "steps": 530,
+  "policy_calls": 104,
+  "wall_s": 52.69581174850464
+ },
+ {
+  "task_id": 7,
+  "task": "put both the alphabet soup and the cream cheese box in the basket",
+  "episode": 34,
+  "success": true,
+  "steps": 273,
+  "policy_calls": 53,
+  "wall_s": 27.09091019630432
+ },
+ {
+  "task_id": 7,
+  "task": "put both the alphabet soup and the cream cheese box in the basket",
+  "episode": 35,
+  "success": true,
+  "steps": 288,
+  "policy_calls": 56,
+  "wall_s": 29.182060480117798
+ },
+ {
+  "task_id": 7,
+  "task": "put both the alphabet soup and the cream cheese box in the basket",
+  "episode": 36,
+  "success": true,
+  "steps": 248,
+  "policy_calls": 48,
+  "wall_s": 24.886368989944458
+ },
+ {
+  "task_id": 7,
+  "task": "put both the alphabet soup and the cream cheese box in the basket",
+  "episode": 37,
+  "success": true,
+  "steps": 267,
+  "policy_calls": 52,
+  "wall_s": 25.03792667388916
+ },
+ {
+  "task_id": 7,
+  "task": "put both the alphabet soup and the cream cheese box in the basket",
+  "episode": 38,
+  "success": true,
+  "steps": 270,
+  "policy_calls": 53,
+  "wall_s": 24.6179621219635
+ },
+ {
+  "task_id": 7,
+  "task": "put both the alphabet soup and the cream cheese box in the basket",
+  "episode": 39,
+  "success": true,
+  "steps": 227,
+  "policy_calls": 44,
+  "wall_s": 20.670708894729614
+ },
+ {
+  "task_id": 7,
+  "task": "put both the alphabet soup and the cream cheese box in the basket",
+  "episode": 40,
+  "success": true,
+  "steps": 237,
+  "policy_calls": 46,
+  "wall_s": 21.074867725372314
+ },
+ {
+  "task_id": 7,
+  "task": "put both the alphabet soup and the cream cheese box in the basket",
+  "episode": 41,
+  "success": true,
+  "steps": 255,
+  "policy_calls": 50,
+  "wall_s": 22.612406015396118
+ },
+ {
+  "task_id": 7,
+  "task": "put both the alphabet soup and the cream cheese box in the basket",
+  "episode": 42,
+  "success": true,
+  "steps": 264,
+  "policy_calls": 51,
+  "wall_s": 23.650272130966187
+ },
+ {
+  "task_id": 7,
+  "task": "put both the alphabet soup and the cream cheese box in the basket",
+  "episode": 43,
+  "success": true,
+  "steps": 292,
+  "policy_calls": 57,
+  "wall_s": 25.890146732330322
+ },
+ {
+  "task_id": 7,
+  "task": "put both the alphabet soup and the cream cheese box in the basket",
+  "episode": 44,
+  "success": true,
+  "steps": 281,
+  "policy_calls": 55,
+  "wall_s": 22.299436330795288
+ },
+ {
+  "task_id": 7,
+  "task": "put both the alphabet soup and the cream cheese box in the basket",
+  "episode": 45,
+  "success": true,
+  "steps": 293,
+  "policy_calls": 57,
+  "wall_s": 22.458945751190186
+ },
+ {
+  "task_id": 7,
+  "task": "put both the alphabet soup and the cream cheese box in the basket",
+  "episode": 46,
+  "success": true,
+  "steps": 256,
+  "policy_calls": 50,
+  "wall_s": 16.103504180908203
+ },
+ {
+  "task_id": 7,
+  "task": "put both the alphabet soup and the cream cheese box in the basket",
+  "episode": 47,
+  "success": true,
+  "steps": 254,
+  "policy_calls": 49,
+  "wall_s": 12.017362594604492
+ },
+ {
+  "task_id": 7,
+  "task": "put both the alphabet soup and the cream cheese box in the basket",
+  "episode": 48,
+  "success": true,
+  "steps": 231,
+  "policy_calls": 45,
+  "wall_s": 10.82261323928833
+ },
+ {
+  "task_id": 7,
+  "task": "put both the alphabet soup and the cream cheese box in the basket",
+  "episode": 49,
+  "success": true,
+  "steps": 269,
+  "policy_calls": 52,
+  "wall_s": 10.478811502456665
+ }
+]

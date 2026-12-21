@@ -1,0 +1,452 @@
+[
+ {
+  "task_id": 5,
+  "task": "pick up the book and place it in the back compartment of the caddy",
+  "episode": 0,
+  "success": true,
+  "steps": 200,
+  "policy_calls": 39,
+  "wall_s": 20.64646315574646
+ },
+ {
+  "task_id": 5,
+  "task": "pick up the book and place it in the back compartment of the caddy",
+  "episode": 1,
+  "success": true,
+  "steps": 158,
+  "policy_calls": 30,
+  "wall_s": 15.743401050567627
+ },
+ {
+  "task_id": 5,
+  "task": "pick up the book and place it in the back compartment of the caddy",
+  "episode": 2,
+  "success": true,
+  "steps": 160,
+  "policy_calls": 31,
+  "wall_s": 15.315016746520996
+ },
+ {
+  "task_id": 5,
+  "task": "pick up the book and place it in the back compartment of the caddy",
+  "episode": 3,
+  "success": true,
+  "steps": 173,
+  "policy_calls": 33,
+  "wall_s": 16.06694746017456
+ },
+ {
+  "task_id": 5,
+  "task": "pick up the book and place it in the back compartment of the caddy",
+  "episode": 4,
+  "success": true,
+  "steps": 174,
+  "policy_calls": 33,
+  "wall_s": 17.15910267829895
+ },
+ {
+  "task_id": 5,
+  "task": "pick up the book and place it in the back compartment of the caddy",
+  "episode": 5,
+  "success": true,
+  "steps": 231,
+  "policy_calls": 45,
+  "wall_s": 22.922937631607056
+ },
+ {
+  "task_id": 5,
+  "task": "pick up the book and place it in the back compartment of the caddy",
+  "episode": 6,
+  "success": true,
+  "steps": 169,
+  "policy_calls": 32,
+  "wall_s": 15.442928552627563
+ },
+ {
+  "task_id": 5,
+  "task": "pick up the book and place it in the back compartment of the caddy",
+  "episode": 7,
+  "success": true,
+  "steps": 219,
+  "policy_calls": 42,
+  "wall_s": 21.851922273635864
+ },
+ {
+  "task_id": 5,
+  "task": "pick up the book and place it in the back compartment of the caddy",
+  "episode": 8,
+  "success": true,
+  "steps": 161,
+  "policy_calls": 31,
+  "wall_s": 16.313371896743774
+ },
+ {
+  "task_id": 5,
+  "task": "pick up the book and place it in the back compartment of the caddy",
+  "episode": 9,
+  "success": true,
+  "steps": 197,
+  "policy_calls": 38,
+  "wall_s": 17.81305241584778
+ },
+ {
+  "task_id": 5,
+  "task": "pick up the book and place it in the back compartment of the caddy",
+  "episode": 10,
+  "success": true,
+  "steps": 187,
+  "policy_calls": 36,
+  "wall_s": 18.041684865951538
+ },
+ {
+  "task_id": 5,
+  "task": "pick up the book and place it in the back compartment of the caddy",
+  "episode": 11,
+  "success": true,
+  "steps": 180,
+  "policy_calls": 35,
+  "wall_s": 18.33255648612976
+ },
+ {
+  "task_id": 5,
+  "task": "pick up the book and place it in the back compartment of the caddy",
+  "episode": 12,
+  "success": true,
+  "steps": 174,
+  "policy_calls": 33,
+  "wall_s": 17.14036774635315
+ },
+ {
+  "task_id": 5,
+  "task": "pick up the book and place it in the back compartment of the caddy",
+  "episode": 13,
+  "success": true,
+  "steps": 192,
+  "policy_calls": 37,
+  "wall_s": 17.727056741714478
+ },
+ {
+  "task_id": 5,
+  "task": "pick up the book and place it in the back compartment of the caddy",
+  "episode": 14,
+  "success": true,
+  "steps": 192,
+  "policy_calls": 37,
+  "wall_s": 18.84150981903076
+ },
+ {
+  "task_id": 5,
+  "task": "pick up the book and place it in the back compartment of the caddy",
+  "episode": 15,
+  "success": true,
+  "steps": 294,
+  "policy_calls": 57,
+  "wall_s": 28.873831510543823
+ },
+ {
+  "task_id": 5,
+  "task": "pick up the book and place it in the back compartment of the caddy",
+  "episode": 16,
+  "success": true,
+  "steps": 160,
+  "policy_calls": 31,
+  "wall_s": 15.972647190093994
+ },
+ {
+  "task_id": 5,
+  "task": "pick up the book and place it in the back compartment of the caddy",
+  "episode": 17,
+  "success": true,
+  "steps": 178,
+  "policy_calls": 34,
+  "wall_s": 17.193254709243774
+ },
+ {
+  "task_id": 5,
+  "task": "pick up the book and place it in the back compartment of the caddy",
+  "episode": 18,
+  "success": true,
+  "steps": 197,
+  "policy_calls": 38,
+  "wall_s": 18.752357006072998
+ },
+ {
+  "task_id": 5,
+  "task": "pick up the book and place it in the back compartment of the caddy",
+  "episode": 19,
+  "success": true,
+  "steps": 257,
+  "policy_calls": 50,
+  "wall_s": 25.48667883872986
+ },
+ {
+  "task_id": 5,
+  "task": "pick up the book and place it in the back compartment of the caddy",
+  "episode": 20,
+  "success": true,
+  "steps": 190,
+  "policy_calls": 37,
+  "wall_s": 19.168224573135376
+ },
+ {
+  "task_id": 5,
+  "task": "pick up the book and place it in the back compartment of the caddy",
+  "episode": 21,
+  "success": true,
+  "steps": 173,
+  "policy_calls": 33,
+  "wall_s": 15.510473251342773
+ },
+ {
+  "task_id": 5,
+  "task": "pick up the book and place it in the back compartment of the caddy",
+  "episode": 22,
+  "success": true,
+  "steps": 181,
+  "policy_calls": 35,
+  "wall_s": 18.20743680000305
+ },
+ {
+  "task_id": 5,
+  "task": "pick up the book and place it in the back compartment of the caddy",
+  "episode": 23,
+  "success": true,
+  "steps": 198,
+  "policy_calls": 38,
+  "wall_s": 19.397321701049805
+ },
+ {
+  "task_id": 5,
+  "task": "pick up the book and place it in the back compartment of the caddy",
+  "episode": 24,
+  "success": true,
+  "steps": 203,
+  "policy_calls": 39,
+  "wall_s": 19.651360750198364
+ },
+ {
+  "task_id": 5,
+  "task": "pick up the book and place it in the back compartment of the caddy",
+  "episode": 25,
+  "success": true,
+  "steps": 189,
+  "policy_calls": 36,
+  "wall_s": 18.654616117477417
+ },
+ {
+  "task_id": 5,
+  "task": "pick up the book and place it in the back compartment of the caddy",
+  "episode": 26,
+  "success": true,
+  "steps": 183,
+  "policy_calls": 35,
+  "wall_s": 18.805496215820312
+ },
+ {
+  "task_id": 5,
+  "task": "pick up the book and place it in the back compartment of the caddy",
+  "episode": 27,
+  "success": true,
+  "steps": 183,
+  "policy_calls": 35,
+  "wall_s": 16.597553491592407
+ },
+ {
+  "task_id": 5,
+  "task": "pick up the book and place it in the back compartment of the caddy",
+  "episode": 28,
+  "success": true,
+  "steps": 257,
+  "policy_calls": 50,
+  "wall_s": 25.301323652267456
+ },
+ {
+  "task_id": 5,
+  "task": "pick up the book and place it in the back compartment of the caddy",
+  "episode": 29,
+  "success": true,
+  "steps": 183,
+  "policy_calls": 35,
+  "wall_s": 16.75485396385193
+ },
+ {
+  "task_id": 5,
+  "task": "pick up the book and place it in the back compartment of the caddy",
+  "episode": 30,
+  "success": true,
+  "steps": 179,
+  "policy_calls": 34,
+  "wall_s": 17.81698727607727
+ },
+ {
+  "task_id": 5,
+  "task": "pick up the book and place it in the back compartment of the caddy",
+  "episode": 31,
+  "success": true,
+  "steps": 216,
+  "policy_calls": 42,
+  "wall_s": 20.496997833251953
+ },
+ {
+  "task_id": 5,
+  "task": "pick up the book and place it in the back compartment of the caddy",
+  "episode": 32,
+  "success": true,
+  "steps": 184,
+  "policy_calls": 35,
+  "wall_s": 17.738134145736694
+ },
+ {
+  "task_id": 5,
+  "task": "pick up the book and place it in the back compartment of the caddy",
+  "episode": 33,
+  "success": true,
+  "steps": 199,
+  "policy_calls": 38,
+  "wall_s": 19.502004861831665
+ },
+ {
+  "task_id": 5,
+  "task": "pick up the book and place it in the back compartment of the caddy",
+  "episode": 34,
+  "success": true,
+  "steps": 189,
+  "policy_calls": 36,
+  "wall_s": 17.751726388931274
+ },
+ {
+  "task_id": 5,
+  "task": "pick up the book and place it in the back compartment of the caddy",
+  "episode": 35,
+  "success": true,
+  "steps": 252,
+  "policy_calls": 49,
+  "wall_s": 24.89173412322998
+ },
+ {
+  "task_id": 5,
+  "task": "pick up the book and place it in the back compartment of the caddy",
+  "episode": 36,
+  "success": true,
+  "steps": 307,
+  "policy_calls": 60,
+  "wall_s": 29.645848989486694
+ },
+ {
+  "task_id": 5,
+  "task": "pick up the book and place it in the back compartment of the caddy",
+  "episode": 37,
+  "success": true,
+  "steps": 172,
+  "policy_calls": 33,
+  "wall_s": 16.50792360305786
+ },
+ {
+  "task_id": 5,
+  "task": "pick up the book and place it in the back compartment of the caddy",
+  "episode": 38,
+  "success": true,
+  "steps": 170,
+  "policy_calls": 33,
+  "wall_s": 16.315299034118652
+ },
+ {
+  "task_id": 5,
+  "task": "pick up the book and place it in the back compartment of the caddy",
+  "episode": 39,
+  "success": true,
+  "steps": 177,
+  "policy_calls": 34,
+  "wall_s": 16.947909355163574
+ },
+ {
+  "task_id": 5,
+  "task": "pick up the book and place it in the back compartment of the caddy",
+  "episode": 40,
+  "success": true,
+  "steps": 187,
+  "policy_calls": 36,
+  "wall_s": 18.605372667312622
+ },
+ {
+  "task_id": 5,
+  "task": "pick up the book and place it in the back compartment of the caddy",
+  "episode": 41,
+  "success": true,
+  "steps": 313,
+  "policy_calls": 61,
+  "wall_s": 30.103706121444702
+ },
+ {
+  "task_id": 5,
+  "task": "pick up the book and place it in the back compartment of the caddy",
+  "episode": 42,
+  "success": true,
+  "steps": 177,
+  "policy_calls": 34,
+  "wall_s": 18.25047540664673
+ },
+ {
+  "task_id": 5,
+  "task": "pick up the book and place it in the back compartment of the caddy",
+  "episode": 43,
+  "success": true,
+  "steps": 175,
+  "policy_calls": 34,
+  "wall_s": 15.50580644607544
+ },
+ {
+  "task_id": 5,
+  "task": "pick up the book and place it in the back compartment of the caddy",
+  "episode": 44,
+  "success": true,
+  "steps": 189,
+  "policy_calls": 36,
+  "wall_s": 18.587220191955566
+ },
+ {
+  "task_id": 5,
+  "task": "pick up the book and place it in the back compartment of the caddy",
+  "episode": 45,
+  "success": true,
+  "steps": 248,
+  "policy_calls": 48,
+  "wall_s": 23.702365398406982
+ },
+ {
+  "task_id": 5,
+  "task": "pick up the book and place it in the back compartment of the caddy",
+  "episode": 46,
+  "success": true,
+  "steps": 170,
+  "policy_calls": 33,
+  "wall_s": 16.86140727996826
+ },
+ {
+  "task_id": 5,
+  "task": "pick up the book and place it in the back compartment of the caddy",
+  "episode": 47,
+  "success": true,
+  "steps": 161,
+  "policy_calls": 31,
+  "wall_s": 14.587207317352295
+ },
+ {
+  "task_id": 5,
+  "task": "pick up the book and place it in the back compartment of the caddy",
+  "episode": 48,
+  "success": true,
+  "steps": 184,
+  "policy_calls": 35,
+  "wall_s": 17.465805530548096
+ },
+ {
+  "task_id": 5,
+  "task": "pick up the book and place it in the back compartment of the caddy",
+  "episode": 49,
+  "success": true,
+  "steps": 210,
+  "policy_calls": 41,
+  "wall_s": 21.095216512680054
+ }
+]

@@ -1,0 +1,452 @@
+[
+ {
+  "task_id": 3,
+  "task": "put the black bowl in the bottom drawer of the cabinet and close it",
+  "episode": 0,
+  "success": true,
+  "steps": 226,
+  "policy_calls": 44,
+  "wall_s": 32.924416303634644
+ },
+ {
+  "task_id": 3,
+  "task": "put the black bowl in the bottom drawer of the cabinet and close it",
+  "episode": 1,
+  "success": true,
+  "steps": 227,
+  "policy_calls": 44,
+  "wall_s": 23.516560316085815
+ },
+ {
+  "task_id": 3,
+  "task": "put the black bowl in the bottom drawer of the cabinet and close it",
+  "episode": 2,
+  "success": true,
+  "steps": 288,
+  "policy_calls": 56,
+  "wall_s": 30.515162229537964
+ },
+ {
+  "task_id": 3,
+  "task": "put the black bowl in the bottom drawer of the cabinet and close it",
+  "episode": 3,
+  "success": true,
+  "steps": 220,
+  "policy_calls": 43,
+  "wall_s": 22.95042324066162
+ },
+ {
+  "task_id": 3,
+  "task": "put the black bowl in the bottom drawer of the cabinet and close it",
+  "episode": 4,
+  "success": true,
+  "steps": 239,
+  "policy_calls": 46,
+  "wall_s": 25.040873050689697
+ },
+ {
+  "task_id": 3,
+  "task": "put the black bowl in the bottom drawer of the cabinet and close it",
+  "episode": 5,
+  "success": true,
+  "steps": 218,
+  "policy_calls": 42,
+  "wall_s": 22.202978372573853
+ },
+ {
+  "task_id": 3,
+  "task": "put the black bowl in the bottom drawer of the cabinet and close it",
+  "episode": 6,
+  "success": true,
+  "steps": 229,
+  "policy_calls": 44,
+  "wall_s": 23.53970980644226
+ },
+ {
+  "task_id": 3,
+  "task": "put the black bowl in the bottom drawer of the cabinet and close it",
+  "episode": 7,
+  "success": true,
+  "steps": 238,
+  "policy_calls": 46,
+  "wall_s": 24.366159200668335
+ },
+ {
+  "task_id": 3,
+  "task": "put the black bowl in the bottom drawer of the cabinet and close it",
+  "episode": 8,
+  "success": true,
+  "steps": 230,
+  "policy_calls": 45,
+  "wall_s": 23.357542037963867
+ },
+ {
+  "task_id": 3,
+  "task": "put the black bowl in the bottom drawer of the cabinet and close it",
+  "episode": 9,
+  "success": true,
+  "steps": 220,
+  "policy_calls": 43,
+  "wall_s": 22.275506019592285
+ },
+ {
+  "task_id": 3,
+  "task": "put the black bowl in the bottom drawer of the cabinet and close it",
+  "episode": 10,
+  "success": true,
+  "steps": 244,
+  "policy_calls": 47,
+  "wall_s": 24.999725103378296
+ },
+ {
+  "task_id": 3,
+  "task": "put the black bowl in the bottom drawer of the cabinet and close it",
+  "episode": 11,
+  "success": true,
+  "steps": 263,
+  "policy_calls": 51,
+  "wall_s": 26.405394315719604
+ },
+ {
+  "task_id": 3,
+  "task": "put the black bowl in the bottom drawer of the cabinet and close it",
+  "episode": 12,
+  "success": true,
+  "steps": 233,
+  "policy_calls": 45,
+  "wall_s": 24.030312061309814
+ },
+ {
+  "task_id": 3,
+  "task": "put the black bowl in the bottom drawer of the cabinet and close it",
+  "episode": 13,
+  "success": true,
+  "steps": 247,
+  "policy_calls": 48,
+  "wall_s": 26.150384664535522
+ },
+ {
+  "task_id": 3,
+  "task": "put the black bowl in the bottom drawer of the cabinet and close it",
+  "episode": 14,
+  "success": true,
+  "steps": 244,
+  "policy_calls": 47,
+  "wall_s": 25.38462543487549
+ },
+ {
+  "task_id": 3,
+  "task": "put the black bowl in the bottom drawer of the cabinet and close it",
+  "episode": 15,
+  "success": true,
+  "steps": 222,
+  "policy_calls": 43,
+  "wall_s": 23.481940507888794
+ },
+ {
+  "task_id": 3,
+  "task": "put the black bowl in the bottom drawer of the cabinet and close it",
+  "episode": 16,
+  "success": true,
+  "steps": 247,
+  "policy_calls": 48,
+  "wall_s": 25.71827244758606
+ },
+ {
+  "task_id": 3,
+  "task": "put the black bowl in the bottom drawer of the cabinet and close it",
+  "episode": 17,
+  "success": true,
+  "steps": 214,
+  "policy_calls": 41,
+  "wall_s": 21.085744380950928
+ },
+ {
+  "task_id": 3,
+  "task": "put the black bowl in the bottom drawer of the cabinet and close it",
+  "episode": 18,
+  "success": true,
+  "steps": 227,
+  "policy_calls": 44,
+  "wall_s": 23.652571201324463
+ },
+ {
+  "task_id": 3,
+  "task": "put the black bowl in the bottom drawer of the cabinet and close it",
+  "episode": 19,
+  "success": true,
+  "steps": 230,
+  "policy_calls": 45,
+  "wall_s": 24.3634192943573
+ },
+ {
+  "task_id": 3,
+  "task": "put the black bowl in the bottom drawer of the cabinet and close it",
+  "episode": 20,
+  "success": true,
+  "steps": 226,
+  "policy_calls": 44,
+  "wall_s": 23.57034993171692
+ },
+ {
+  "task_id": 3,
+  "task": "put the black bowl in the bottom drawer of the cabinet and close it",
+  "episode": 21,
+  "success": true,
+  "steps": 242,
+  "policy_calls": 47,
+  "wall_s": 24.522234678268433
+ },
+ {
+  "task_id": 3,
+  "task": "put the black bowl in the bottom drawer of the cabinet and close it",
+  "episode": 22,
+  "success": true,
+  "steps": 223,
+  "policy_calls": 43,
+  "wall_s": 22.735887050628662
+ },
+ {
+  "task_id": 3,
+  "task": "put the black bowl in the bottom drawer of the cabinet and close it",
+  "episode": 23,
+  "success": true,
+  "steps": 209,
+  "policy_calls": 40,
+  "wall_s": 20.62489604949951
+ },
+ {
+  "task_id": 3,
+  "task": "put the black bowl in the bottom drawer of the cabinet and close it",
+  "episode": 24,
+  "success": true,
+  "steps": 248,
+  "policy_calls": 48,
+  "wall_s": 26.011170148849487
+ },
+ {
+  "task_id": 3,
+  "task": "put the black bowl in the bottom drawer of the cabinet and close it",
+  "episode": 25,
+  "success": true,
+  "steps": 223,
+  "policy_calls": 43,
+  "wall_s": 23.25364065170288
+ },
+ {
+  "task_id": 3,
+  "task": "put the black bowl in the bottom drawer of the cabinet and close it",
+  "episode": 26,
+  "success": true,
+  "steps": 358,
+  "policy_calls": 70,
+  "wall_s": 36.77687621116638
+ },
+ {
+  "task_id": 3,
+  "task": "put the black bowl in the bottom drawer of the cabinet and close it",
+  "episode": 27,
+  "success": true,
+  "steps": 307,
+  "policy_calls": 60,
+  "wall_s": 32.53730130195618
+ },
+ {
+  "task_id": 3,
+  "task": "put the black bowl in the bottom drawer of the cabinet and close it",
+  "episode": 28,
+  "success": true,
+  "steps": 236,
+  "policy_calls": 46,
+  "wall_s": 24.415034294128418
+ },
+ {
+  "task_id": 3,
+  "task": "put the black bowl in the bottom drawer of the cabinet and close it",
+  "episode": 29,
+  "success": true,
+  "steps": 229,
+  "policy_calls": 44,
+  "wall_s": 22.601197957992554
+ },
+ {
+  "task_id": 3,
+  "task": "put the black bowl in the bottom drawer of the cabinet and close it",
+  "episode": 30,
+  "success": true,
+  "steps": 230,
+  "policy_calls": 45,
+  "wall_s": 23.699170112609863
+ },
+ {
+  "task_id": 3,
+  "task": "put the black bowl in the bottom drawer of the cabinet and close it",
+  "episode": 31,
+  "success": true,
+  "steps": 233,
+  "policy_calls": 45,
+  "wall_s": 23.52471423149109
+ },
+ {
+  "task_id": 3,
+  "task": "put the black bowl in the bottom drawer of the cabinet and close it",
+  "episode": 32,
+  "success": true,
+  "steps": 225,
+  "policy_calls": 44,
+  "wall_s": 23.555081605911255
+ },
+ {
+  "task_id": 3,
+  "task": "put the black bowl in the bottom drawer of the cabinet and close it",
+  "episode": 33,
+  "success": true,
+  "steps": 227,
+  "policy_calls": 44,
+  "wall_s": 23.24176812171936
+ },
+ {
+  "task_id": 3,
+  "task": "put the black bowl in the bottom drawer of the cabinet and close it",
+  "episode": 34,
+  "success": true,
+  "steps": 233,
+  "policy_calls": 45,
+  "wall_s": 24.377201080322266
+ },
+ {
+  "task_id": 3,
+  "task": "put the black bowl in the bottom drawer of the cabinet and close it",
+  "episode": 35,
+  "success": true,
+  "steps": 226,
+  "policy_calls": 44,
+  "wall_s": 23.27204728126526
+ },
+ {
+  "task_id": 3,
+  "task": "put the black bowl in the bottom drawer of the cabinet and close it",
+  "episode": 36,
+  "success": true,
+  "steps": 233,
+  "policy_calls": 45,
+  "wall_s": 23.943674325942993
+ },
+ {
+  "task_id": 3,
+  "task": "put the black bowl in the bottom drawer of the cabinet and close it",
+  "episode": 37,
+  "success": true,
+  "steps": 221,
+  "policy_calls": 43,
+  "wall_s": 22.144452333450317
+ },
+ {
+  "task_id": 3,
+  "task": "put the black bowl in the bottom drawer of the cabinet and close it",
+  "episode": 38,
+  "success": true,
+  "steps": 203,
+  "policy_calls": 39,
+  "wall_s": 20.76407814025879
+ },
+ {
+  "task_id": 3,
+  "task": "put the black bowl in the bottom drawer of the cabinet and close it",
+  "episode": 39,
+  "success": true,
+  "steps": 220,
+  "policy_calls": 43,
+  "wall_s": 22.23095965385437
+ },
+ {
+  "task_id": 3,
+  "task": "put the black bowl in the bottom drawer of the cabinet and close it",
+  "episode": 40,
+  "success": true,
+  "steps": 211,
+  "policy_calls": 41,
+  "wall_s": 22.14909338951111
+ },
+ {
+  "task_id": 3,
+  "task": "put the black bowl in the bottom drawer of the cabinet and close it",
+  "episode": 41,
+  "success": true,
+  "steps": 216,
+  "policy_calls": 42,
+  "wall_s": 22.412060737609863
+ },
+ {
+  "task_id": 3,
+  "task": "put the black bowl in the bottom drawer of the cabinet and close it",
+  "episode": 42,
+  "success": true,
+  "steps": 224,
+  "policy_calls": 43,
+  "wall_s": 23.031179904937744
+ },
+ {
+  "task_id": 3,
+  "task": "put the black bowl in the bottom drawer of the cabinet and close it",
+  "episode": 43,
+  "success": true,
+  "steps": 269,
+  "policy_calls": 52,
+  "wall_s": 25.80504322052002
+ },
+ {
+  "task_id": 3,
+  "task": "put the black bowl in the bottom drawer of the cabinet and close it",
+  "episode": 44,
+  "success": true,
+  "steps": 213,
+  "policy_calls": 41,
+  "wall_s": 19.567662954330444
+ },
+ {
+  "task_id": 3,
+  "task": "put the black bowl in the bottom drawer of the cabinet and close it",
+  "episode": 45,
+  "success": true,
+  "steps": 226,
+  "policy_calls": 44,
+  "wall_s": 20.541919946670532
+ },
+ {
+  "task_id": 3,
+  "task": "put the black bowl in the bottom drawer of the cabinet and close it",
+  "episode": 46,
+  "success": true,
+  "steps": 234,
+  "policy_calls": 45,
+  "wall_s": 20.921006202697754
+ },
+ {
+  "task_id": 3,
+  "task": "put the black bowl in the bottom drawer of the cabinet and close it",
+  "episode": 47,
+  "success": true,
+  "steps": 229,
+  "policy_calls": 44,
+  "wall_s": 21.51237964630127
+ },
+ {
+  "task_id": 3,
+  "task": "put the black bowl in the bottom drawer of the cabinet and close it",
+  "episode": 48,
+  "success": true,
+  "steps": 218,
+  "policy_calls": 42,
+  "wall_s": 20.122742891311646
+ },
+ {
+  "task_id": 3,
+  "task": "put the black bowl in the bottom drawer of the cabinet and close it",
+  "episode": 49,
+  "success": true,
+  "steps": 214,
+  "policy_calls": 41,
+  "wall_s": 20.314745903015137
+ }
+]

@@ -1,0 +1,452 @@
+[
+ {
+  "task_id": 2,
+  "task": "turn on the stove and put the moka pot on it",
+  "episode": 0,
+  "success": true,
+  "steps": 228,
+  "policy_calls": 44,
+  "wall_s": 25.565897464752197
+ },
+ {
+  "task_id": 2,
+  "task": "turn on the stove and put the moka pot on it",
+  "episode": 1,
+  "success": true,
+  "steps": 298,
+  "policy_calls": 58,
+  "wall_s": 30.07000231742859
+ },
+ {
+  "task_id": 2,
+  "task": "turn on the stove and put the moka pot on it",
+  "episode": 2,
+  "success": true,
+  "steps": 267,
+  "policy_calls": 52,
+  "wall_s": 26.842543601989746
+ },
+ {
+  "task_id": 2,
+  "task": "turn on the stove and put the moka pot on it",
+  "episode": 3,
+  "success": true,
+  "steps": 270,
+  "policy_calls": 53,
+  "wall_s": 27.97319221496582
+ },
+ {
+  "task_id": 2,
+  "task": "turn on the stove and put the moka pot on it",
+  "episode": 4,
+  "success": true,
+  "steps": 247,
+  "policy_calls": 48,
+  "wall_s": 25.34955906867981
+ },
+ {
+  "task_id": 2,
+  "task": "turn on the stove and put the moka pot on it",
+  "episode": 5,
+  "success": true,
+  "steps": 276,
+  "policy_calls": 54,
+  "wall_s": 27.46908473968506
+ },
+ {
+  "task_id": 2,
+  "task": "turn on the stove and put the moka pot on it",
+  "episode": 6,
+  "success": true,
+  "steps": 251,
+  "policy_calls": 49,
+  "wall_s": 25.383325815200806
+ },
+ {
+  "task_id": 2,
+  "task": "turn on the stove and put the moka pot on it",
+  "episode": 7,
+  "success": true,
+  "steps": 251,
+  "policy_calls": 49,
+  "wall_s": 25.72571110725403
+ },
+ {
+  "task_id": 2,
+  "task": "turn on the stove and put the moka pot on it",
+  "episode": 8,
+  "success": true,
+  "steps": 247,
+  "policy_calls": 48,
+  "wall_s": 25.480257987976074
+ },
+ {
+  "task_id": 2,
+  "task": "turn on the stove and put the moka pot on it",
+  "episode": 9,
+  "success": true,
+  "steps": 263,
+  "policy_calls": 51,
+  "wall_s": 26.773919105529785
+ },
+ {
+  "task_id": 2,
+  "task": "turn on the stove and put the moka pot on it",
+  "episode": 10,
+  "success": true,
+  "steps": 251,
+  "policy_calls": 49,
+  "wall_s": 25.78049349784851
+ },
+ {
+  "task_id": 2,
+  "task": "turn on the stove and put the moka pot on it",
+  "episode": 11,
+  "success": true,
+  "steps": 250,
+  "policy_calls": 49,
+  "wall_s": 25.360098361968994
+ },
+ {
+  "task_id": 2,
+  "task": "turn on the stove and put the moka pot on it",
+  "episode": 12,
+  "success": true,
+  "steps": 233,
+  "policy_calls": 45,
+  "wall_s": 24.096951961517334
+ },
+ {
+  "task_id": 2,
+  "task": "turn on the stove and put the moka pot on it",
+  "episode": 13,
+  "success": true,
+  "steps": 267,
+  "policy_calls": 52,
+  "wall_s": 26.641534566879272
+ },
+ {
+  "task_id": 2,
+  "task": "turn on the stove and put the moka pot on it",
+  "episode": 14,
+  "success": true,
+  "steps": 236,
+  "policy_calls": 46,
+  "wall_s": 23.05048894882202
+ },
+ {
+  "task_id": 2,
+  "task": "turn on the stove and put the moka pot on it",
+  "episode": 15,
+  "success": true,
+  "steps": 234,
+  "policy_calls": 45,
+  "wall_s": 23.826151609420776
+ },
+ {
+  "task_id": 2,
+  "task": "turn on the stove and put the moka pot on it",
+  "episode": 16,
+  "success": true,
+  "steps": 247,
+  "policy_calls": 48,
+  "wall_s": 24.85101294517517
+ },
+ {
+  "task_id": 2,
+  "task": "turn on the stove and put the moka pot on it",
+  "episode": 17,
+  "success": true,
+  "steps": 242,
+  "policy_calls": 47,
+  "wall_s": 24.476738452911377
+ },
+ {
+  "task_id": 2,
+  "task": "turn on the stove and put the moka pot on it",
+  "episode": 18,
+  "success": true,
+  "steps": 248,
+  "policy_calls": 48,
+  "wall_s": 25.133208513259888
+ },
+ {
+  "task_id": 2,
+  "task": "turn on the stove and put the moka pot on it",
+  "episode": 19,
+  "success": true,
+  "steps": 248,
+  "policy_calls": 48,
+  "wall_s": 24.91395330429077
+ },
+ {
+  "task_id": 2,
+  "task": "turn on the stove and put the moka pot on it",
+  "episode": 20,
+  "success": true,
+  "steps": 241,
+  "policy_calls": 47,
+  "wall_s": 24.88377857208252
+ },
+ {
+  "task_id": 2,
+  "task": "turn on the stove and put the moka pot on it",
+  "episode": 21,
+  "success": true,
+  "steps": 264,
+  "policy_calls": 51,
+  "wall_s": 26.462870597839355
+ },
+ {
+  "task_id": 2,
+  "task": "turn on the stove and put the moka pot on it",
+  "episode": 22,
+  "success": true,
+  "steps": 226,
+  "policy_calls": 44,
+  "wall_s": 22.302829027175903
+ },
+ {
+  "task_id": 2,
+  "task": "turn on the stove and put the moka pot on it",
+  "episode": 23,
+  "success": true,
+  "steps": 278,
+  "policy_calls": 54,
+  "wall_s": 28.208864450454712
+ },
+ {
+  "task_id": 2,
+  "task": "turn on the stove and put the moka pot on it",
+  "episode": 24,
+  "success": false,
+  "steps": 530,
+  "policy_calls": 104,
+  "wall_s": 53.94522166252136
+ },
+ {
+  "task_id": 2,
+  "task": "turn on the stove and put the moka pot on it",
+  "episode": 25,
+  "success": true,
+  "steps": 247,
+  "policy_calls": 48,
+  "wall_s": 25.01360249519348
+ },
+ {
+  "task_id": 2,
+  "task": "turn on the stove and put the moka pot on it",
+  "episode": 26,
+  "success": true,
+  "steps": 258,
+  "policy_calls": 50,
+  "wall_s": 25.43791365623474
+ },
+ {
+  "task_id": 2,
+  "task": "turn on the stove and put the moka pot on it",
+  "episode": 27,
+  "success": true,
+  "steps": 250,
+  "policy_calls": 49,
+  "wall_s": 25.97225069999695
+ },
+ {
+  "task_id": 2,
+  "task": "turn on the stove and put the moka pot on it",
+  "episode": 28,
+  "success": true,
+  "steps": 268,
+  "policy_calls": 52,
+  "wall_s": 27.584654331207275
+ },
+ {
+  "task_id": 2,
+  "task": "turn on the stove and put the moka pot on it",
+  "episode": 29,
+  "success": true,
+  "steps": 246,
+  "policy_calls": 48,
+  "wall_s": 24.553900480270386
+ },
+ {
+  "task_id": 2,
+  "task": "turn on the stove and put the moka pot on it",
+  "episode": 30,
+  "success": true,
+  "steps": 229,
+  "policy_calls": 44,
+  "wall_s": 22.70289444923401
+ },
+ {
+  "task_id": 2,
+  "task": "turn on the stove and put the moka pot on it",
+  "episode": 31,
+  "success": true,
+  "steps": 263,
+  "policy_calls": 51,
+  "wall_s": 26.513036966323853
+ },
+ {
+  "task_id": 2,
+  "task": "turn on the stove and put the moka pot on it",
+  "episode": 32,
+  "success": true,
+  "steps": 233,
+  "policy_calls": 45,
+  "wall_s": 24.12277889251709
+ },
+ {
+  "task_id": 2,
+  "task": "turn on the stove and put the moka pot on it",
+  "episode": 33,
+  "success": true,
+  "steps": 276,
+  "policy_calls": 54,
+  "wall_s": 28.0833523273468
+ },
+ {
+  "task_id": 2,
+  "task": "turn on the stove and put the moka pot on it",
+  "episode": 34,
+  "success": true,
+  "steps": 327,
+  "policy_calls": 64,
+  "wall_s": 33.53413009643555
+ },
+ {
+  "task_id": 2,
+  "task": "turn on the stove and put the moka pot on it",
+  "episode": 35,
+  "success": false,
+  "steps": 530,
+  "policy_calls": 104,
+  "wall_s": 53.2860369682312
+ },
+ {
+  "task_id": 2,
+  "task": "turn on the stove and put the moka pot on it",
+  "episode": 36,
+  "success": true,
+  "steps": 236,
+  "policy_calls": 46,
+  "wall_s": 24.260308265686035
+ },
+ {
+  "task_id": 2,
+  "task": "turn on the stove and put the moka pot on it",
+  "episode": 37,
+  "success": true,
+  "steps": 247,
+  "policy_calls": 48,
+  "wall_s": 23.958072900772095
+ },
+ {
+  "task_id": 2,
+  "task": "turn on the stove and put the moka pot on it",
+  "episode": 38,
+  "success": true,
+  "steps": 240,
+  "policy_calls": 47,
+  "wall_s": 24.762768983840942
+ },
+ {
+  "task_id": 2,
+  "task": "turn on the stove and put the moka pot on it",
+  "episode": 39,
+  "success": true,
+  "steps": 225,
+  "policy_calls": 44,
+  "wall_s": 22.486698150634766
+ },
+ {
+  "task_id": 2,
+  "task": "turn on the stove and put the moka pot on it",
+  "episode": 40,
+  "success": true,
+  "steps": 256,
+  "policy_calls": 50,
+  "wall_s": 23.109944820404053
+ },
+ {
+  "task_id": 2,
+  "task": "turn on the stove and put the moka pot on it",
+  "episode": 41,
+  "success": true,
+  "steps": 259,
+  "policy_calls": 50,
+  "wall_s": 23.20031476020813
+ },
+ {
+  "task_id": 2,
+  "task": "turn on the stove and put the moka pot on it",
+  "episode": 42,
+  "success": true,
+  "steps": 284,
+  "policy_calls": 55,
+  "wall_s": 25.672630548477173
+ },
+ {
+  "task_id": 2,
+  "task": "turn on the stove and put the moka pot on it",
+  "episode": 43,
+  "success": true,
+  "steps": 256,
+  "policy_calls": 50,
+  "wall_s": 23.462116718292236
+ },
+ {
+  "task_id": 2,
+  "task": "turn on the stove and put the moka pot on it",
+  "episode": 44,
+  "success": true,
+  "steps": 227,
+  "policy_calls": 44,
+  "wall_s": 20.151731491088867
+ },
+ {
+  "task_id": 2,
+  "task": "turn on the stove and put the moka pot on it",
+  "episode": 45,
+  "success": true,
+  "steps": 238,
+  "policy_calls": 46,
+  "wall_s": 21.487528324127197
+ },
+ {
+  "task_id": 2,
+  "task": "turn on the stove and put the moka pot on it",
+  "episode": 46,
+  "success": true,
+  "steps": 249,
+  "policy_calls": 48,
+  "wall_s": 21.191601753234863
+ },
+ {
+  "task_id": 2,
+  "task": "turn on the stove and put the moka pot on it",
+  "episode": 47,
+  "success": true,
+  "steps": 314,
+  "policy_calls": 61,
+  "wall_s": 24.706953525543213
+ },
+ {
+  "task_id": 2,
+  "task": "turn on the stove and put the moka pot on it",
+  "episode": 48,
+  "success": true,
+  "steps": 255,
+  "policy_calls": 50,
+  "wall_s": 19.466081619262695
+ },
+ {
+  "task_id": 2,
+  "task": "turn on the stove and put the moka pot on it",
+  "episode": 49,
+  "success": true,
+  "steps": 251,
+  "policy_calls": 49,
+  "wall_s": 15.63525652885437
+ }
+]

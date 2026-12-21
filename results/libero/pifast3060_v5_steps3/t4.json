@@ -1,0 +1,452 @@
+[
+ {
+  "task_id": 4,
+  "task": "put the white mug on the left plate and put the yellow and white mug on the right plate",
+  "episode": 0,
+  "success": true,
+  "steps": 235,
+  "policy_calls": 46,
+  "wall_s": 22.119163751602173
+ },
+ {
+  "task_id": 4,
+  "task": "put the white mug on the left plate and put the yellow and white mug on the right plate",
+  "episode": 1,
+  "success": true,
+  "steps": 234,
+  "policy_calls": 45,
+  "wall_s": 21.4108726978302
+ },
+ {
+  "task_id": 4,
+  "task": "put the white mug on the left plate and put the yellow and white mug on the right plate",
+  "episode": 2,
+  "success": true,
+  "steps": 301,
+  "policy_calls": 59,
+  "wall_s": 29.586286067962646
+ },
+ {
+  "task_id": 4,
+  "task": "put the white mug on the left plate and put the yellow and white mug on the right plate",
+  "episode": 3,
+  "success": true,
+  "steps": 226,
+  "policy_calls": 44,
+  "wall_s": 21.963840007781982
+ },
+ {
+  "task_id": 4,
+  "task": "put the white mug on the left plate and put the yellow and white mug on the right plate",
+  "episode": 4,
+  "success": true,
+  "steps": 251,
+  "policy_calls": 49,
+  "wall_s": 24.24040699005127
+ },
+ {
+  "task_id": 4,
+  "task": "put the white mug on the left plate and put the yellow and white mug on the right plate",
+  "episode": 5,
+  "success": true,
+  "steps": 230,
+  "policy_calls": 45,
+  "wall_s": 22.472777128219604
+ },
+ {
+  "task_id": 4,
+  "task": "put the white mug on the left plate and put the yellow and white mug on the right plate",
+  "episode": 6,
+  "success": true,
+  "steps": 296,
+  "policy_calls": 58,
+  "wall_s": 29.12765645980835
+ },
+ {
+  "task_id": 4,
+  "task": "put the white mug on the left plate and put the yellow and white mug on the right plate",
+  "episode": 7,
+  "success": true,
+  "steps": 237,
+  "policy_calls": 46,
+  "wall_s": 23.514230728149414
+ },
+ {
+  "task_id": 4,
+  "task": "put the white mug on the left plate and put the yellow and white mug on the right plate",
+  "episode": 8,
+  "success": true,
+  "steps": 230,
+  "policy_calls": 45,
+  "wall_s": 22.425997495651245
+ },
+ {
+  "task_id": 4,
+  "task": "put the white mug on the left plate and put the yellow and white mug on the right plate",
+  "episode": 9,
+  "success": true,
+  "steps": 235,
+  "policy_calls": 46,
+  "wall_s": 22.39631152153015
+ },
+ {
+  "task_id": 4,
+  "task": "put the white mug on the left plate and put the yellow and white mug on the right plate",
+  "episode": 10,
+  "success": true,
+  "steps": 234,
+  "policy_calls": 45,
+  "wall_s": 21.958481550216675
+ },
+ {
+  "task_id": 4,
+  "task": "put the white mug on the left plate and put the yellow and white mug on the right plate",
+  "episode": 11,
+  "success": true,
+  "steps": 238,
+  "policy_calls": 46,
+  "wall_s": 22.656099319458008
+ },
+ {
+  "task_id": 4,
+  "task": "put the white mug on the left plate and put the yellow and white mug on the right plate",
+  "episode": 12,
+  "success": true,
+  "steps": 241,
+  "policy_calls": 47,
+  "wall_s": 23.41269278526306
+ },
+ {
+  "task_id": 4,
+  "task": "put the white mug on the left plate and put the yellow and white mug on the right plate",
+  "episode": 13,
+  "success": true,
+  "steps": 243,
+  "policy_calls": 47,
+  "wall_s": 23.413360595703125
+ },
+ {
+  "task_id": 4,
+  "task": "put the white mug on the left plate and put the yellow and white mug on the right plate",
+  "episode": 14,
+  "success": true,
+  "steps": 236,
+  "policy_calls": 46,
+  "wall_s": 23.64517831802368
+ },
+ {
+  "task_id": 4,
+  "task": "put the white mug on the left plate and put the yellow and white mug on the right plate",
+  "episode": 15,
+  "success": true,
+  "steps": 238,
+  "policy_calls": 46,
+  "wall_s": 23.104035139083862
+ },
+ {
+  "task_id": 4,
+  "task": "put the white mug on the left plate and put the yellow and white mug on the right plate",
+  "episode": 16,
+  "success": true,
+  "steps": 244,
+  "policy_calls": 47,
+  "wall_s": 23.823535442352295
+ },
+ {
+  "task_id": 4,
+  "task": "put the white mug on the left plate and put the yellow and white mug on the right plate",
+  "episode": 17,
+  "success": true,
+  "steps": 228,
+  "policy_calls": 44,
+  "wall_s": 22.811658143997192
+ },
+ {
+  "task_id": 4,
+  "task": "put the white mug on the left plate and put the yellow and white mug on the right plate",
+  "episode": 18,
+  "success": true,
+  "steps": 237,
+  "policy_calls": 46,
+  "wall_s": 23.183064222335815
+ },
+ {
+  "task_id": 4,
+  "task": "put the white mug on the left plate and put the yellow and white mug on the right plate",
+  "episode": 19,
+  "success": true,
+  "steps": 262,
+  "policy_calls": 51,
+  "wall_s": 25.242213249206543
+ },
+ {
+  "task_id": 4,
+  "task": "put the white mug on the left plate and put the yellow and white mug on the right plate",
+  "episode": 20,
+  "success": true,
+  "steps": 246,
+  "policy_calls": 48,
+  "wall_s": 23.479263067245483
+ },
+ {
+  "task_id": 4,
+  "task": "put the white mug on the left plate and put the yellow and white mug on the right plate",
+  "episode": 21,
+  "success": true,
+  "steps": 234,
+  "policy_calls": 45,
+  "wall_s": 22.42708659172058
+ },
+ {
+  "task_id": 4,
+  "task": "put the white mug on the left plate and put the yellow and white mug on the right plate",
+  "episode": 22,
+  "success": true,
+  "steps": 245,
+  "policy_calls": 48,
+  "wall_s": 22.832376718521118
+ },
+ {
+  "task_id": 4,
+  "task": "put the white mug on the left plate and put the yellow and white mug on the right plate",
+  "episode": 23,
+  "success": true,
+  "steps": 236,
+  "policy_calls": 46,
+  "wall_s": 23.38893985748291
+ },
+ {
+  "task_id": 4,
+  "task": "put the white mug on the left plate and put the yellow and white mug on the right plate",
+  "episode": 24,
+  "success": true,
+  "steps": 239,
+  "policy_calls": 46,
+  "wall_s": 23.554367303848267
+ },
+ {
+  "task_id": 4,
+  "task": "put the white mug on the left plate and put the yellow and white mug on the right plate",
+  "episode": 25,
+  "success": true,
+  "steps": 244,
+  "policy_calls": 47,
+  "wall_s": 24.067312955856323
+ },
+ {
+  "task_id": 4,
+  "task": "put the white mug on the left plate and put the yellow and white mug on the right plate",
+  "episode": 26,
+  "success": true,
+  "steps": 259,
+  "policy_calls": 50,
+  "wall_s": 24.798637628555298
+ },
+ {
+  "task_id": 4,
+  "task": "put the white mug on the left plate and put the yellow and white mug on the right plate",
+  "episode": 27,
+  "success": true,
+  "steps": 275,
+  "policy_calls": 54,
+  "wall_s": 26.48559260368347
+ },
+ {
+  "task_id": 4,
+  "task": "put the white mug on the left plate and put the yellow and white mug on the right plate",
+  "episode": 28,
+  "success": true,
+  "steps": 258,
+  "policy_calls": 50,
+  "wall_s": 25.18142604827881
+ },
+ {
+  "task_id": 4,
+  "task": "put the white mug on the left plate and put the yellow and white mug on the right plate",
+  "episode": 29,
+  "success": true,
+  "steps": 233,
+  "policy_calls": 45,
+  "wall_s": 23.36565065383911
+ },
+ {
+  "task_id": 4,
+  "task": "put the white mug on the left plate and put the yellow and white mug on the right plate",
+  "episode": 30,
+  "success": true,
+  "steps": 239,
+  "policy_calls": 46,
+  "wall_s": 22.70473337173462
+ },
+ {
+  "task_id": 4,
+  "task": "put the white mug on the left plate and put the yellow and white mug on the right plate",
+  "episode": 31,
+  "success": true,
+  "steps": 238,
+  "policy_calls": 46,
+  "wall_s": 22.410405158996582
+ },
+ {
+  "task_id": 4,
+  "task": "put the white mug on the left plate and put the yellow and white mug on the right plate",
+  "episode": 32,
+  "success": true,
+  "steps": 240,
+  "policy_calls": 47,
+  "wall_s": 23.56938338279724
+ },
+ {
+  "task_id": 4,
+  "task": "put the white mug on the left plate and put the yellow and white mug on the right plate",
+  "episode": 33,
+  "success": true,
+  "steps": 237,
+  "policy_calls": 46,
+  "wall_s": 23.203975200653076
+ },
+ {
+  "task_id": 4,
+  "task": "put the white mug on the left plate and put the yellow and white mug on the right plate",
+  "episode": 34,
+  "success": false,
+  "steps": 530,
+  "policy_calls": 104,
+  "wall_s": 51.34688925743103
+ },
+ {
+  "task_id": 4,
+  "task": "put the white mug on the left plate and put the yellow and white mug on the right plate",
+  "episode": 35,
+  "success": true,
+  "steps": 254,
+  "policy_calls": 49,
+  "wall_s": 25.046193838119507
+ },
+ {
+  "task_id": 4,
+  "task": "put the white mug on the left plate and put the yellow and white mug on the right plate",
+  "episode": 36,
+  "success": true,
+  "steps": 232,
+  "policy_calls": 45,
+  "wall_s": 22.308600902557373
+ },
+ {
+  "task_id": 4,
+  "task": "put the white mug on the left plate and put the yellow and white mug on the right plate",
+  "episode": 37,
+  "success": true,
+  "steps": 262,
+  "policy_calls": 51,
+  "wall_s": 23.337640285491943
+ },
+ {
+  "task_id": 4,
+  "task": "put the white mug on the left plate and put the yellow and white mug on the right plate",
+  "episode": 38,
+  "success": true,
+  "steps": 223,
+  "policy_calls": 43,
+  "wall_s": 19.570000171661377
+ },
+ {
+  "task_id": 4,
+  "task": "put the white mug on the left plate and put the yellow and white mug on the right plate",
+  "episode": 39,
+  "success": true,
+  "steps": 228,
+  "policy_calls": 44,
+  "wall_s": 19.277288913726807
+ },
+ {
+  "task_id": 4,
+  "task": "put the white mug on the left plate and put the yellow and white mug on the right plate",
+  "episode": 40,
+  "success": true,
+  "steps": 238,
+  "policy_calls": 46,
+  "wall_s": 20.09883689880371
+ },
+ {
+  "task_id": 4,
+  "task": "put the white mug on the left plate and put the yellow and white mug on the right plate",
+  "episode": 41,
+  "success": true,
+  "steps": 237,
+  "policy_calls": 46,
+  "wall_s": 20.405120849609375
+ },
+ {
+  "task_id": 4,
+  "task": "put the white mug on the left plate and put the yellow and white mug on the right plate",
+  "episode": 42,
+  "success": true,
+  "steps": 241,
+  "policy_calls": 47,
+  "wall_s": 20.97549057006836
+ },
+ {
+  "task_id": 4,
+  "task": "put the white mug on the left plate and put the yellow and white mug on the right plate",
+  "episode": 43,
+  "success": true,
+  "steps": 254,
+  "policy_calls": 49,
+  "wall_s": 22.294716119766235
+ },
+ {
+  "task_id": 4,
+  "task": "put the white mug on the left plate and put the yellow and white mug on the right plate",
+  "episode": 44,
+  "success": true,
+  "steps": 255,
+  "policy_calls": 50,
+  "wall_s": 21.04198431968689
+ },
+ {
+  "task_id": 4,
+  "task": "put the white mug on the left plate and put the yellow and white mug on the right plate",
+  "episode": 45,
+  "success": true,
+  "steps": 239,
+  "policy_calls": 46,
+  "wall_s": 18.10634446144104
+ },
+ {
+  "task_id": 4,
+  "task": "put the white mug on the left plate and put the yellow and white mug on the right plate",
+  "episode": 46,
+  "success": true,
+  "steps": 235,
+  "policy_calls": 46,
+  "wall_s": 18.03270387649536
+ },
+ {
+  "task_id": 4,
+  "task": "put the white mug on the left plate and put the yellow and white mug on the right plate",
+  "episode": 47,
+  "success": true,
+  "steps": 245,
+  "policy_calls": 48,
+  "wall_s": 18.83060359954834
+ },
+ {
+  "task_id": 4,
+  "task": "put the white mug on the left plate and put the yellow and white mug on the right plate",
+  "episode": 48,
+  "success": true,
+  "steps": 236,
+  "policy_calls": 46,
+  "wall_s": 17.726796865463257
+ },
+ {
+  "task_id": 4,
+  "task": "put the white mug on the left plate and put the yellow and white mug on the right plate",
+  "episode": 49,
+  "success": true,
+  "steps": 241,
+  "policy_calls": 47,
+  "wall_s": 13.32498812675476
+ }
+]

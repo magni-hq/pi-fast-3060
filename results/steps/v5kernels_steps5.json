@@ -1,0 +1,34 @@
+{
+  "meta": {
+    "denoise_steps": 5,
+    "accuracy_cos_mean": 0.9997939173776562,
+    "accuracy_cos_min": 0.9996671684684033,
+    "accuracy_cos": [
+      0.9996671684684033,
+      0.9997588266850179,
+      0.9998605498986374,
+      0.9998467371400342,
+      0.9997190276311029,
+      0.9997936500848417,
+      0.9998139493879719,
+      0.9998914297252405
+    ],
+    "peak_vram_mib": 4845,
+    "gpu_graph_p50_ms": 43.279136657714844,
+    "torch_max_allocated_mib": 4465.35205078125,
+    "boundary": "host uint8 images -> pinned H2D -> CUDA graph (prefix, decoder, unnormalize) -> D2H numpy actions"
+  },
+  "stats": [
+    {
+      "name": "pi-fast-3060",
+      "scope": "e2e",
+      "n": 100,
+      "p50_ms": 43.30848716199398,
+      "p90_ms": 43.375225737690926,
+      "p99_ms": 43.505337089300156,
+      "mean_ms": 43.2853745482862,
+      "min_ms": 42.93001815676689,
+      "max_ms": 43.530674651265144
+    }
+  ]
+}

@@ -1,0 +1,452 @@
+[
+ {
+  "task_id": 6,
+  "task": "put the white mug on the plate and put the chocolate pudding to the right of the plate",
+  "episode": 0,
+  "success": true,
+  "steps": 212,
+  "policy_calls": 41,
+  "wall_s": 19.579396963119507
+ },
+ {
+  "task_id": 6,
+  "task": "put the white mug on the plate and put the chocolate pudding to the right of the plate",
+  "episode": 1,
+  "success": true,
+  "steps": 230,
+  "policy_calls": 45,
+  "wall_s": 22.1936137676239
+ },
+ {
+  "task_id": 6,
+  "task": "put the white mug on the plate and put the chocolate pudding to the right of the plate",
+  "episode": 2,
+  "success": true,
+  "steps": 216,
+  "policy_calls": 42,
+  "wall_s": 21.17181158065796
+ },
+ {
+  "task_id": 6,
+  "task": "put the white mug on the plate and put the chocolate pudding to the right of the plate",
+  "episode": 3,
+  "success": true,
+  "steps": 218,
+  "policy_calls": 42,
+  "wall_s": 21.897353887557983
+ },
+ {
+  "task_id": 6,
+  "task": "put the white mug on the plate and put the chocolate pudding to the right of the plate",
+  "episode": 4,
+  "success": true,
+  "steps": 255,
+  "policy_calls": 50,
+  "wall_s": 25.243072986602783
+ },
+ {
+  "task_id": 6,
+  "task": "put the white mug on the plate and put the chocolate pudding to the right of the plate",
+  "episode": 5,
+  "success": true,
+  "steps": 219,
+  "policy_calls": 42,
+  "wall_s": 21.809082746505737
+ },
+ {
+  "task_id": 6,
+  "task": "put the white mug on the plate and put the chocolate pudding to the right of the plate",
+  "episode": 6,
+  "success": true,
+  "steps": 214,
+  "policy_calls": 41,
+  "wall_s": 20.23314118385315
+ },
+ {
+  "task_id": 6,
+  "task": "put the white mug on the plate and put the chocolate pudding to the right of the plate",
+  "episode": 7,
+  "success": true,
+  "steps": 215,
+  "policy_calls": 42,
+  "wall_s": 19.932227849960327
+ },
+ {
+  "task_id": 6,
+  "task": "put the white mug on the plate and put the chocolate pudding to the right of the plate",
+  "episode": 8,
+  "success": true,
+  "steps": 217,
+  "policy_calls": 42,
+  "wall_s": 21.057079553604126
+ },
+ {
+  "task_id": 6,
+  "task": "put the white mug on the plate and put the chocolate pudding to the right of the plate",
+  "episode": 9,
+  "success": true,
+  "steps": 240,
+  "policy_calls": 47,
+  "wall_s": 23.38899517059326
+ },
+ {
+  "task_id": 6,
+  "task": "put the white mug on the plate and put the chocolate pudding to the right of the plate",
+  "episode": 10,
+  "success": true,
+  "steps": 229,
+  "policy_calls": 44,
+  "wall_s": 22.64316487312317
+ },
+ {
+  "task_id": 6,
+  "task": "put the white mug on the plate and put the chocolate pudding to the right of the plate",
+  "episode": 11,
+  "success": true,
+  "steps": 229,
+  "policy_calls": 44,
+  "wall_s": 22.86430788040161
+ },
+ {
+  "task_id": 6,
+  "task": "put the white mug on the plate and put the chocolate pudding to the right of the plate",
+  "episode": 12,
+  "success": true,
+  "steps": 225,
+  "policy_calls": 44,
+  "wall_s": 22.258626699447632
+ },
+ {
+  "task_id": 6,
+  "task": "put the white mug on the plate and put the chocolate pudding to the right of the plate",
+  "episode": 13,
+  "success": true,
+  "steps": 251,
+  "policy_calls": 49,
+  "wall_s": 24.5354163646698
+ },
+ {
+  "task_id": 6,
+  "task": "put the white mug on the plate and put the chocolate pudding to the right of the plate",
+  "episode": 14,
+  "success": true,
+  "steps": 427,
+  "policy_calls": 84,
+  "wall_s": 42.31665849685669
+ },
+ {
+  "task_id": 6,
+  "task": "put the white mug on the plate and put the chocolate pudding to the right of the plate",
+  "episode": 15,
+  "success": true,
+  "steps": 279,
+  "policy_calls": 54,
+  "wall_s": 26.899158716201782
+ },
+ {
+  "task_id": 6,
+  "task": "put the white mug on the plate and put the chocolate pudding to the right of the plate",
+  "episode": 16,
+  "success": true,
+  "steps": 222,
+  "policy_calls": 43,
+  "wall_s": 20.590834856033325
+ },
+ {
+  "task_id": 6,
+  "task": "put the white mug on the plate and put the chocolate pudding to the right of the plate",
+  "episode": 17,
+  "success": true,
+  "steps": 229,
+  "policy_calls": 44,
+  "wall_s": 22.685676097869873
+ },
+ {
+  "task_id": 6,
+  "task": "put the white mug on the plate and put the chocolate pudding to the right of the plate",
+  "episode": 18,
+  "success": true,
+  "steps": 224,
+  "policy_calls": 43,
+  "wall_s": 22.154145002365112
+ },
+ {
+  "task_id": 6,
+  "task": "put the white mug on the plate and put the chocolate pudding to the right of the plate",
+  "episode": 19,
+  "success": true,
+  "steps": 227,
+  "policy_calls": 44,
+  "wall_s": 22.507211446762085
+ },
+ {
+  "task_id": 6,
+  "task": "put the white mug on the plate and put the chocolate pudding to the right of the plate",
+  "episode": 20,
+  "success": true,
+  "steps": 224,
+  "policy_calls": 43,
+  "wall_s": 21.375075101852417
+ },
+ {
+  "task_id": 6,
+  "task": "put the white mug on the plate and put the chocolate pudding to the right of the plate",
+  "episode": 21,
+  "success": true,
+  "steps": 240,
+  "policy_calls": 47,
+  "wall_s": 23.21456241607666
+ },
+ {
+  "task_id": 6,
+  "task": "put the white mug on the plate and put the chocolate pudding to the right of the plate",
+  "episode": 22,
+  "success": true,
+  "steps": 209,
+  "policy_calls": 40,
+  "wall_s": 19.91739296913147
+ },
+ {
+  "task_id": 6,
+  "task": "put the white mug on the plate and put the chocolate pudding to the right of the plate",
+  "episode": 23,
+  "success": true,
+  "steps": 352,
+  "policy_calls": 69,
+  "wall_s": 34.70051193237305
+ },
+ {
+  "task_id": 6,
+  "task": "put the white mug on the plate and put the chocolate pudding to the right of the plate",
+  "episode": 24,
+  "success": true,
+  "steps": 224,
+  "policy_calls": 43,
+  "wall_s": 21.114209413528442
+ },
+ {
+  "task_id": 6,
+  "task": "put the white mug on the plate and put the chocolate pudding to the right of the plate",
+  "episode": 25,
+  "success": true,
+  "steps": 232,
+  "policy_calls": 45,
+  "wall_s": 22.826712131500244
+ },
+ {
+  "task_id": 6,
+  "task": "put the white mug on the plate and put the chocolate pudding to the right of the plate",
+  "episode": 26,
+  "success": false,
+  "steps": 530,
+  "policy_calls": 104,
+  "wall_s": 52.208826303482056
+ },
+ {
+  "task_id": 6,
+  "task": "put the white mug on the plate and put the chocolate pudding to the right of the plate",
+  "episode": 27,
+  "success": true,
+  "steps": 281,
+  "policy_calls": 55,
+  "wall_s": 27.067466497421265
+ },
+ {
+  "task_id": 6,
+  "task": "put the white mug on the plate and put the chocolate pudding to the right of the plate",
+  "episode": 28,
+  "success": true,
+  "steps": 265,
+  "policy_calls": 52,
+  "wall_s": 26.171873807907104
+ },
+ {
+  "task_id": 6,
+  "task": "put the white mug on the plate and put the chocolate pudding to the right of the plate",
+  "episode": 29,
+  "success": true,
+  "steps": 204,
+  "policy_calls": 39,
+  "wall_s": 19.54801607131958
+ },
+ {
+  "task_id": 6,
+  "task": "put the white mug on the plate and put the chocolate pudding to the right of the plate",
+  "episode": 30,
+  "success": false,
+  "steps": 530,
+  "policy_calls": 104,
+  "wall_s": 51.729532957077026
+ },
+ {
+  "task_id": 6,
+  "task": "put the white mug on the plate and put the chocolate pudding to the right of the plate",
+  "episode": 31,
+  "success": true,
+  "steps": 219,
+  "policy_calls": 42,
+  "wall_s": 20.393065214157104
+ },
+ {
+  "task_id": 6,
+  "task": "put the white mug on the plate and put the chocolate pudding to the right of the plate",
+  "episode": 32,
+  "success": true,
+  "steps": 220,
+  "policy_calls": 43,
+  "wall_s": 21.07563614845276
+ },
+ {
+  "task_id": 6,
+  "task": "put the white mug on the plate and put the chocolate pudding to the right of the plate",
+  "episode": 33,
+  "success": true,
+  "steps": 302,
+  "policy_calls": 59,
+  "wall_s": 30.113797664642334
+ },
+ {
+  "task_id": 6,
+  "task": "put the white mug on the plate and put the chocolate pudding to the right of the plate",
+  "episode": 34,
+  "success": true,
+  "steps": 203,
+  "policy_calls": 39,
+  "wall_s": 18.402769088745117
+ },
+ {
+  "task_id": 6,
+  "task": "put the white mug on the plate and put the chocolate pudding to the right of the plate",
+  "episode": 35,
+  "success": true,
+  "steps": 241,
+  "policy_calls": 47,
+  "wall_s": 23.9537832736969
+ },
+ {
+  "task_id": 6,
+  "task": "put the white mug on the plate and put the chocolate pudding to the right of the plate",
+  "episode": 36,
+  "success": true,
+  "steps": 252,
+  "policy_calls": 49,
+  "wall_s": 24.88366937637329
+ },
+ {
+  "task_id": 6,
+  "task": "put the white mug on the plate and put the chocolate pudding to the right of the plate",
+  "episode": 37,
+  "success": true,
+  "steps": 268,
+  "policy_calls": 52,
+  "wall_s": 24.4387845993042
+ },
+ {
+  "task_id": 6,
+  "task": "put the white mug on the plate and put the chocolate pudding to the right of the plate",
+  "episode": 38,
+  "success": true,
+  "steps": 242,
+  "policy_calls": 47,
+  "wall_s": 20.624722480773926
+ },
+ {
+  "task_id": 6,
+  "task": "put the white mug on the plate and put the chocolate pudding to the right of the plate",
+  "episode": 39,
+  "success": true,
+  "steps": 209,
+  "policy_calls": 40,
+  "wall_s": 18.093260049819946
+ },
+ {
+  "task_id": 6,
+  "task": "put the white mug on the plate and put the chocolate pudding to the right of the plate",
+  "episode": 40,
+  "success": true,
+  "steps": 229,
+  "policy_calls": 44,
+  "wall_s": 20.114731550216675
+ },
+ {
+  "task_id": 6,
+  "task": "put the white mug on the plate and put the chocolate pudding to the right of the plate",
+  "episode": 41,
+  "success": true,
+  "steps": 214,
+  "policy_calls": 41,
+  "wall_s": 18.91270613670349
+ },
+ {
+  "task_id": 6,
+  "task": "put the white mug on the plate and put the chocolate pudding to the right of the plate",
+  "episode": 42,
+  "success": true,
+  "steps": 212,
+  "policy_calls": 41,
+  "wall_s": 18.361174821853638
+ },
+ {
+  "task_id": 6,
+  "task": "put the white mug on the plate and put the chocolate pudding to the right of the plate",
+  "episode": 43,
+  "success": true,
+  "steps": 217,
+  "policy_calls": 42,
+  "wall_s": 18.70870852470398
+ },
+ {
+  "task_id": 6,
+  "task": "put the white mug on the plate and put the chocolate pudding to the right of the plate",
+  "episode": 44,
+  "success": true,
+  "steps": 233,
+  "policy_calls": 45,
+  "wall_s": 20.251696586608887
+ },
+ {
+  "task_id": 6,
+  "task": "put the white mug on the plate and put the chocolate pudding to the right of the plate",
+  "episode": 45,
+  "success": true,
+  "steps": 224,
+  "policy_calls": 43,
+  "wall_s": 17.734529972076416
+ },
+ {
+  "task_id": 6,
+  "task": "put the white mug on the plate and put the chocolate pudding to the right of the plate",
+  "episode": 46,
+  "success": true,
+  "steps": 216,
+  "policy_calls": 42,
+  "wall_s": 16.895292043685913
+ },
+ {
+  "task_id": 6,
+  "task": "put the white mug on the plate and put the chocolate pudding to the right of the plate",
+  "episode": 47,
+  "success": true,
+  "steps": 231,
+  "policy_calls": 45,
+  "wall_s": 18.155080556869507
+ },
+ {
+  "task_id": 6,
+  "task": "put the white mug on the plate and put the chocolate pudding to the right of the plate",
+  "episode": 48,
+  "success": true,
+  "steps": 230,
+  "policy_calls": 45,
+  "wall_s": 17.807624578475952
+ },
+ {
+  "task_id": 6,
+  "task": "put the white mug on the plate and put the chocolate pudding to the right of the plate",
+  "episode": 49,
+  "success": true,
+  "steps": 333,
+  "policy_calls": 65,
+  "wall_s": 25.81719732284546
+ }
+]
