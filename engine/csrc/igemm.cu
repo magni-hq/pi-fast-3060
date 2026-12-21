@@ -711,7 +711,14 @@ int dispatch(const Args& a, cudaStream_t st, bool big) {
 #ifndef I4L12
 #define I4L12 3  // 12 x 1 layout for these epilogues (bit 0: gelu.up epilogue, bit 1: residual epilogue)
 #endif
-    if (big && (((I4L12 & 1) && (E == 5 || E == 4)) || ((I4L12 & 2) && E == 1))) return launch<BITS, G, E, 12, 3, 64>(a, st);
+#ifndef GU_ST
+#define GU_ST 4  // gate/up (12 x 1, per-row): 4 stages 556 us, 3 stages 578 us
+#endif
+    if (big && G == 0 && E == 5) return launch<BITS, G, E, 12, GU_ST, 64>(a, st);
+#ifndef L12_ST
+#define L12_ST 3
+#endif
+    if (big && (((I4L12 & 1) && (E == 5 || E == 4)) || ((I4L12 & 2) && E == 1))) return launch<BITS, G, E, 12, L12_ST, 64>(a, st);
     return big ? launch<BITS, G, E, 3, 3, 64>(a, st) : launch<BITS, G, E, 2, 3, 64>(a, st);
   }
   else return big ? launch<BITS, G, E, 3, 2, 128>(a, st) : launch<BITS, G, E, 2, 3, 128>(a, st);
