@@ -113,7 +113,9 @@ the action accuracy bar (worst frame ≈ 0.9997 vs openpi JAX).
 - **Result, interleaved A-B-B-A against openpi PyTorch `torch.compile`** (`scripts/remote/abba.sh`, `results/abba/`,
   FlashRT protocol each run): pi-fast-3060 p50 **49.44 / 49.82 ms** (p99 49.87 / 49.98), openpi 291.51 / 290.74 ms
   (p99 294.87 / 292.60): 5.85×. Actions cosine vs openpi JAX 0.999869 mean / 0.999757 worst frame (v4: 0.999861 /
-  0.999728), peak VRAM 4.8 GB. Single-run numbers in this section drift by ~0.5 ms with the card's temperature over
+  0.999728), peak VRAM 4.8 GB. **LIBERO-10 on this build: 465/500 = 93.0%** (tasks 0–9 = 48, 50, 49, 48, 48, 49,
+  45, 49, 35, 44; task 6 re-run alone after the server ran out of memory capturing its graph next to ten EGL
+  clients), same as v3 and at parity with openpi JAX (92.2%). Single-run numbers in this section drift by ~0.5 ms with the card's temperature over
   long runs; compare within a session only.
 
 - **Kept:**

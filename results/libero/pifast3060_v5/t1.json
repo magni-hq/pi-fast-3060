@@ -1,0 +1,452 @@
+[
+ {
+  "task_id": 1,
+  "task": "put both the cream cheese box and the butter in the basket",
+  "episode": 0,
+  "success": true,
+  "steps": 263,
+  "policy_calls": 51,
+  "wall_s": 45.89173722267151
+ },
+ {
+  "task_id": 1,
+  "task": "put both the cream cheese box and the butter in the basket",
+  "episode": 1,
+  "success": true,
+  "steps": 309,
+  "policy_calls": 60,
+  "wall_s": 98.04690074920654
+ },
+ {
+  "task_id": 1,
+  "task": "put both the cream cheese box and the butter in the basket",
+  "episode": 2,
+  "success": true,
+  "steps": 258,
+  "policy_calls": 50,
+  "wall_s": 63.84307408332825
+ },
+ {
+  "task_id": 1,
+  "task": "put both the cream cheese box and the butter in the basket",
+  "episode": 3,
+  "success": true,
+  "steps": 261,
+  "policy_calls": 51,
+  "wall_s": 28.839632749557495
+ },
+ {
+  "task_id": 1,
+  "task": "put both the cream cheese box and the butter in the basket",
+  "episode": 4,
+  "success": true,
+  "steps": 254,
+  "policy_calls": 49,
+  "wall_s": 35.332579612731934
+ },
+ {
+  "task_id": 1,
+  "task": "put both the cream cheese box and the butter in the basket",
+  "episode": 5,
+  "success": true,
+  "steps": 264,
+  "policy_calls": 51,
+  "wall_s": 34.101282596588135
+ },
+ {
+  "task_id": 1,
+  "task": "put both the cream cheese box and the butter in the basket",
+  "episode": 6,
+  "success": true,
+  "steps": 268,
+  "policy_calls": 52,
+  "wall_s": 34.86394429206848
+ },
+ {
+  "task_id": 1,
+  "task": "put both the cream cheese box and the butter in the basket",
+  "episode": 7,
+  "success": true,
+  "steps": 254,
+  "policy_calls": 49,
+  "wall_s": 44.048234939575195
+ },
+ {
+  "task_id": 1,
+  "task": "put both the cream cheese box and the butter in the basket",
+  "episode": 8,
+  "success": true,
+  "steps": 244,
+  "policy_calls": 47,
+  "wall_s": 57.04134511947632
+ },
+ {
+  "task_id": 1,
+  "task": "put both the cream cheese box and the butter in the basket",
+  "episode": 9,
+  "success": true,
+  "steps": 253,
+  "policy_calls": 49,
+  "wall_s": 45.525719165802
+ },
+ {
+  "task_id": 1,
+  "task": "put both the cream cheese box and the butter in the basket",
+  "episode": 10,
+  "success": true,
+  "steps": 269,
+  "policy_calls": 52,
+  "wall_s": 76.51116442680359
+ },
+ {
+  "task_id": 1,
+  "task": "put both the cream cheese box and the butter in the basket",
+  "episode": 11,
+  "success": true,
+  "steps": 248,
+  "policy_calls": 48,
+  "wall_s": 62.90066170692444
+ },
+ {
+  "task_id": 1,
+  "task": "put both the cream cheese box and the butter in the basket",
+  "episode": 12,
+  "success": true,
+  "steps": 248,
+  "policy_calls": 48,
+  "wall_s": 35.604801177978516
+ },
+ {
+  "task_id": 1,
+  "task": "put both the cream cheese box and the butter in the basket",
+  "episode": 13,
+  "success": true,
+  "steps": 249,
+  "policy_calls": 48,
+  "wall_s": 29.227373600006104
+ },
+ {
+  "task_id": 1,
+  "task": "put both the cream cheese box and the butter in the basket",
+  "episode": 14,
+  "success": true,
+  "steps": 268,
+  "policy_calls": 52,
+  "wall_s": 35.389106035232544
+ },
+ {
+  "task_id": 1,
+  "task": "put both the cream cheese box and the butter in the basket",
+  "episode": 15,
+  "success": true,
+  "steps": 257,
+  "policy_calls": 50,
+  "wall_s": 32.02627348899841
+ },
+ {
+  "task_id": 1,
+  "task": "put both the cream cheese box and the butter in the basket",
+  "episode": 16,
+  "success": true,
+  "steps": 251,
+  "policy_calls": 49,
+  "wall_s": 28.845073461532593
+ },
+ {
+  "task_id": 1,
+  "task": "put both the cream cheese box and the butter in the basket",
+  "episode": 17,
+  "success": true,
+  "steps": 248,
+  "policy_calls": 48,
+  "wall_s": 29.015942096710205
+ },
+ {
+  "task_id": 1,
+  "task": "put both the cream cheese box and the butter in the basket",
+  "episode": 18,
+  "success": true,
+  "steps": 263,
+  "policy_calls": 51,
+  "wall_s": 32.23181939125061
+ },
+ {
+  "task_id": 1,
+  "task": "put both the cream cheese box and the butter in the basket",
+  "episode": 19,
+  "success": true,
+  "steps": 257,
+  "policy_calls": 50,
+  "wall_s": 55.64570713043213
+ },
+ {
+  "task_id": 1,
+  "task": "put both the cream cheese box and the butter in the basket",
+  "episode": 20,
+  "success": true,
+  "steps": 263,
+  "policy_calls": 51,
+  "wall_s": 62.56976532936096
+ },
+ {
+  "task_id": 1,
+  "task": "put both the cream cheese box and the butter in the basket",
+  "episode": 21,
+  "success": true,
+  "steps": 269,
+  "policy_calls": 52,
+  "wall_s": 37.41147065162659
+ },
+ {
+  "task_id": 1,
+  "task": "put both the cream cheese box and the butter in the basket",
+  "episode": 22,
+  "success": true,
+  "steps": 247,
+  "policy_calls": 48,
+  "wall_s": 45.31409740447998
+ },
+ {
+  "task_id": 1,
+  "task": "put both the cream cheese box and the butter in the basket",
+  "episode": 23,
+  "success": true,
+  "steps": 251,
+  "policy_calls": 49,
+  "wall_s": 58.506771087646484
+ },
+ {
+  "task_id": 1,
+  "task": "put both the cream cheese box and the butter in the basket",
+  "episode": 24,
+  "success": true,
+  "steps": 239,
+  "policy_calls": 46,
+  "wall_s": 42.522783517837524
+ },
+ {
+  "task_id": 1,
+  "task": "put both the cream cheese box and the butter in the basket",
+  "episode": 25,
+  "success": true,
+  "steps": 249,
+  "policy_calls": 48,
+  "wall_s": 36.12515115737915
+ },
+ {
+  "task_id": 1,
+  "task": "put both the cream cheese box and the butter in the basket",
+  "episode": 26,
+  "success": true,
+  "steps": 252,
+  "policy_calls": 49,
+  "wall_s": 35.46331715583801
+ },
+ {
+  "task_id": 1,
+  "task": "put both the cream cheese box and the butter in the basket",
+  "episode": 27,
+  "success": true,
+  "steps": 250,
+  "policy_calls": 49,
+  "wall_s": 29.55734133720398
+ },
+ {
+  "task_id": 1,
+  "task": "put both the cream cheese box and the butter in the basket",
+  "episode": 28,
+  "success": true,
+  "steps": 258,
+  "policy_calls": 50,
+  "wall_s": 29.843851566314697
+ },
+ {
+  "task_id": 1,
+  "task": "put both the cream cheese box and the butter in the basket",
+  "episode": 29,
+  "success": true,
+  "steps": 264,
+  "policy_calls": 51,
+  "wall_s": 29.741991996765137
+ },
+ {
+  "task_id": 1,
+  "task": "put both the cream cheese box and the butter in the basket",
+  "episode": 30,
+  "success": true,
+  "steps": 253,
+  "policy_calls": 49,
+  "wall_s": 36.18639063835144
+ },
+ {
+  "task_id": 1,
+  "task": "put both the cream cheese box and the butter in the basket",
+  "episode": 31,
+  "success": true,
+  "steps": 247,
+  "policy_calls": 48,
+  "wall_s": 39.851327419281006
+ },
+ {
+  "task_id": 1,
+  "task": "put both the cream cheese box and the butter in the basket",
+  "episode": 32,
+  "success": true,
+  "steps": 265,
+  "policy_calls": 52,
+  "wall_s": 62.1936137676239
+ },
+ {
+  "task_id": 1,
+  "task": "put both the cream cheese box and the butter in the basket",
+  "episode": 33,
+  "success": true,
+  "steps": 280,
+  "policy_calls": 55,
+  "wall_s": 56.47578024864197
+ },
+ {
+  "task_id": 1,
+  "task": "put both the cream cheese box and the butter in the basket",
+  "episode": 34,
+  "success": true,
+  "steps": 254,
+  "policy_calls": 49,
+  "wall_s": 34.55671763420105
+ },
+ {
+  "task_id": 1,
+  "task": "put both the cream cheese box and the butter in the basket",
+  "episode": 35,
+  "success": true,
+  "steps": 254,
+  "policy_calls": 49,
+  "wall_s": 51.025145530700684
+ },
+ {
+  "task_id": 1,
+  "task": "put both the cream cheese box and the butter in the basket",
+  "episode": 36,
+  "success": true,
+  "steps": 261,
+  "policy_calls": 51,
+  "wall_s": 88.10340023040771
+ },
+ {
+  "task_id": 1,
+  "task": "put both the cream cheese box and the butter in the basket",
+  "episode": 37,
+  "success": true,
+  "steps": 245,
+  "policy_calls": 48,
+  "wall_s": 72.80545926094055
+ },
+ {
+  "task_id": 1,
+  "task": "put both the cream cheese box and the butter in the basket",
+  "episode": 38,
+  "success": true,
+  "steps": 257,
+  "policy_calls": 50,
+  "wall_s": 91.42442679405212
+ },
+ {
+  "task_id": 1,
+  "task": "put both the cream cheese box and the butter in the basket",
+  "episode": 39,
+  "success": true,
+  "steps": 273,
+  "policy_calls": 53,
+  "wall_s": 78.81265616416931
+ },
+ {
+  "task_id": 1,
+  "task": "put both the cream cheese box and the butter in the basket",
+  "episode": 40,
+  "success": true,
+  "steps": 232,
+  "policy_calls": 45,
+  "wall_s": 36.698091983795166
+ },
+ {
+  "task_id": 1,
+  "task": "put both the cream cheese box and the butter in the basket",
+  "episode": 41,
+  "success": true,
+  "steps": 261,
+  "policy_calls": 51,
+  "wall_s": 58.98680663108826
+ },
+ {
+  "task_id": 1,
+  "task": "put both the cream cheese box and the butter in the basket",
+  "episode": 42,
+  "success": true,
+  "steps": 297,
+  "policy_calls": 58,
+  "wall_s": 53.2771258354187
+ },
+ {
+  "task_id": 1,
+  "task": "put both the cream cheese box and the butter in the basket",
+  "episode": 43,
+  "success": true,
+  "steps": 259,
+  "policy_calls": 50,
+  "wall_s": 78.50190329551697
+ },
+ {
+  "task_id": 1,
+  "task": "put both the cream cheese box and the butter in the basket",
+  "episode": 44,
+  "success": true,
+  "steps": 244,
+  "policy_calls": 47,
+  "wall_s": 59.05721712112427
+ },
+ {
+  "task_id": 1,
+  "task": "put both the cream cheese box and the butter in the basket",
+  "episode": 45,
+  "success": true,
+  "steps": 277,
+  "policy_calls": 54,
+  "wall_s": 49.80424618721008
+ },
+ {
+  "task_id": 1,
+  "task": "put both the cream cheese box and the butter in the basket",
+  "episode": 46,
+  "success": true,
+  "steps": 248,
+  "policy_calls": 48,
+  "wall_s": 30.190431118011475
+ },
+ {
+  "task_id": 1,
+  "task": "put both the cream cheese box and the butter in the basket",
+  "episode": 47,
+  "success": true,
+  "steps": 260,
+  "policy_calls": 51,
+  "wall_s": 30.318246603012085
+ },
+ {
+  "task_id": 1,
+  "task": "put both the cream cheese box and the butter in the basket",
+  "episode": 48,
+  "success": true,
+  "steps": 278,
+  "policy_calls": 54,
+  "wall_s": 21.114248514175415
+ },
+ {
+  "task_id": 1,
+  "task": "put both the cream cheese box and the butter in the basket",
+  "episode": 49,
+  "success": true,
+  "steps": 283,
+  "policy_calls": 55,
+  "wall_s": 18.109264850616455
+ }
+]

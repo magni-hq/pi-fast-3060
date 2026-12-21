@@ -1,0 +1,452 @@
+[
+ {
+  "task_id": 0,
+  "task": "put both the alphabet soup and the tomato sauce in the basket",
+  "episode": 0,
+  "success": true,
+  "steps": 281,
+  "policy_calls": 55,
+  "wall_s": 54.36965537071228
+ },
+ {
+  "task_id": 0,
+  "task": "put both the alphabet soup and the tomato sauce in the basket",
+  "episode": 1,
+  "success": true,
+  "steps": 282,
+  "policy_calls": 55,
+  "wall_s": 101.30814743041992
+ },
+ {
+  "task_id": 0,
+  "task": "put both the alphabet soup and the tomato sauce in the basket",
+  "episode": 2,
+  "success": true,
+  "steps": 261,
+  "policy_calls": 51,
+  "wall_s": 58.161195516586304
+ },
+ {
+  "task_id": 0,
+  "task": "put both the alphabet soup and the tomato sauce in the basket",
+  "episode": 3,
+  "success": true,
+  "steps": 279,
+  "policy_calls": 54,
+  "wall_s": 39.04182529449463
+ },
+ {
+  "task_id": 0,
+  "task": "put both the alphabet soup and the tomato sauce in the basket",
+  "episode": 4,
+  "success": true,
+  "steps": 320,
+  "policy_calls": 63,
+  "wall_s": 41.96767783164978
+ },
+ {
+  "task_id": 0,
+  "task": "put both the alphabet soup and the tomato sauce in the basket",
+  "episode": 5,
+  "success": true,
+  "steps": 285,
+  "policy_calls": 56,
+  "wall_s": 36.795066356658936
+ },
+ {
+  "task_id": 0,
+  "task": "put both the alphabet soup and the tomato sauce in the basket",
+  "episode": 6,
+  "success": true,
+  "steps": 292,
+  "policy_calls": 57,
+  "wall_s": 55.52721071243286
+ },
+ {
+  "task_id": 0,
+  "task": "put both the alphabet soup and the tomato sauce in the basket",
+  "episode": 7,
+  "success": true,
+  "steps": 268,
+  "policy_calls": 52,
+  "wall_s": 66.91459584236145
+ },
+ {
+  "task_id": 0,
+  "task": "put both the alphabet soup and the tomato sauce in the basket",
+  "episode": 8,
+  "success": true,
+  "steps": 303,
+  "policy_calls": 59,
+  "wall_s": 76.69784355163574
+ },
+ {
+  "task_id": 0,
+  "task": "put both the alphabet soup and the tomato sauce in the basket",
+  "episode": 9,
+  "success": true,
+  "steps": 247,
+  "policy_calls": 48,
+  "wall_s": 71.6031551361084
+ },
+ {
+  "task_id": 0,
+  "task": "put both the alphabet soup and the tomato sauce in the basket",
+  "episode": 10,
+  "success": true,
+  "steps": 300,
+  "policy_calls": 59,
+  "wall_s": 67.62136173248291
+ },
+ {
+  "task_id": 0,
+  "task": "put both the alphabet soup and the tomato sauce in the basket",
+  "episode": 11,
+  "success": true,
+  "steps": 272,
+  "policy_calls": 53,
+  "wall_s": 36.02509045600891
+ },
+ {
+  "task_id": 0,
+  "task": "put both the alphabet soup and the tomato sauce in the basket",
+  "episode": 12,
+  "success": true,
+  "steps": 275,
+  "policy_calls": 54,
+  "wall_s": 35.745325565338135
+ },
+ {
+  "task_id": 0,
+  "task": "put both the alphabet soup and the tomato sauce in the basket",
+  "episode": 13,
+  "success": true,
+  "steps": 284,
+  "policy_calls": 55,
+  "wall_s": 36.574166774749756
+ },
+ {
+  "task_id": 0,
+  "task": "put both the alphabet soup and the tomato sauce in the basket",
+  "episode": 14,
+  "success": true,
+  "steps": 311,
+  "policy_calls": 61,
+  "wall_s": 38.50308418273926
+ },
+ {
+  "task_id": 0,
+  "task": "put both the alphabet soup and the tomato sauce in the basket",
+  "episode": 15,
+  "success": true,
+  "steps": 329,
+  "policy_calls": 64,
+  "wall_s": 39.18836808204651
+ },
+ {
+  "task_id": 0,
+  "task": "put both the alphabet soup and the tomato sauce in the basket",
+  "episode": 16,
+  "success": true,
+  "steps": 269,
+  "policy_calls": 52,
+  "wall_s": 32.25037384033203
+ },
+ {
+  "task_id": 0,
+  "task": "put both the alphabet soup and the tomato sauce in the basket",
+  "episode": 17,
+  "success": true,
+  "steps": 272,
+  "policy_calls": 53,
+  "wall_s": 68.9032769203186
+ },
+ {
+  "task_id": 0,
+  "task": "put both the alphabet soup and the tomato sauce in the basket",
+  "episode": 18,
+  "success": false,
+  "steps": 530,
+  "policy_calls": 104,
+  "wall_s": 116.58091139793396
+ },
+ {
+  "task_id": 0,
+  "task": "put both the alphabet soup and the tomato sauce in the basket",
+  "episode": 19,
+  "success": true,
+  "steps": 289,
+  "policy_calls": 56,
+  "wall_s": 57.84325838088989
+ },
+ {
+  "task_id": 0,
+  "task": "put both the alphabet soup and the tomato sauce in the basket",
+  "episode": 20,
+  "success": true,
+  "steps": 305,
+  "policy_calls": 60,
+  "wall_s": 61.958876609802246
+ },
+ {
+  "task_id": 0,
+  "task": "put both the alphabet soup and the tomato sauce in the basket",
+  "episode": 21,
+  "success": true,
+  "steps": 290,
+  "policy_calls": 57,
+  "wall_s": 42.910269260406494
+ },
+ {
+  "task_id": 0,
+  "task": "put both the alphabet soup and the tomato sauce in the basket",
+  "episode": 22,
+  "success": true,
+  "steps": 264,
+  "policy_calls": 51,
+  "wall_s": 39.5538489818573
+ },
+ {
+  "task_id": 0,
+  "task": "put both the alphabet soup and the tomato sauce in the basket",
+  "episode": 23,
+  "success": true,
+  "steps": 281,
+  "policy_calls": 55,
+  "wall_s": 34.43384289741516
+ },
+ {
+  "task_id": 0,
+  "task": "put both the alphabet soup and the tomato sauce in the basket",
+  "episode": 24,
+  "success": true,
+  "steps": 253,
+  "policy_calls": 49,
+  "wall_s": 29.218212604522705
+ },
+ {
+  "task_id": 0,
+  "task": "put both the alphabet soup and the tomato sauce in the basket",
+  "episode": 25,
+  "success": true,
+  "steps": 301,
+  "policy_calls": 59,
+  "wall_s": 37.13028836250305
+ },
+ {
+  "task_id": 0,
+  "task": "put both the alphabet soup and the tomato sauce in the basket",
+  "episode": 26,
+  "success": true,
+  "steps": 278,
+  "policy_calls": 54,
+  "wall_s": 40.88244891166687
+ },
+ {
+  "task_id": 0,
+  "task": "put both the alphabet soup and the tomato sauce in the basket",
+  "episode": 27,
+  "success": true,
+  "steps": 288,
+  "policy_calls": 56,
+  "wall_s": 66.69691634178162
+ },
+ {
+  "task_id": 0,
+  "task": "put both the alphabet soup and the tomato sauce in the basket",
+  "episode": 28,
+  "success": true,
+  "steps": 290,
+  "policy_calls": 57,
+  "wall_s": 70.20325565338135
+ },
+ {
+  "task_id": 0,
+  "task": "put both the alphabet soup and the tomato sauce in the basket",
+  "episode": 29,
+  "success": true,
+  "steps": 330,
+  "policy_calls": 65,
+  "wall_s": 53.31593132019043
+ },
+ {
+  "task_id": 0,
+  "task": "put both the alphabet soup and the tomato sauce in the basket",
+  "episode": 30,
+  "success": true,
+  "steps": 334,
+  "policy_calls": 65,
+  "wall_s": 65.36734342575073
+ },
+ {
+  "task_id": 0,
+  "task": "put both the alphabet soup and the tomato sauce in the basket",
+  "episode": 31,
+  "success": true,
+  "steps": 309,
+  "policy_calls": 60,
+  "wall_s": 105.00297093391418
+ },
+ {
+  "task_id": 0,
+  "task": "put both the alphabet soup and the tomato sauce in the basket",
+  "episode": 32,
+  "success": true,
+  "steps": 280,
+  "policy_calls": 55,
+  "wall_s": 75.60753631591797
+ },
+ {
+  "task_id": 0,
+  "task": "put both the alphabet soup and the tomato sauce in the basket",
+  "episode": 33,
+  "success": true,
+  "steps": 268,
+  "policy_calls": 52,
+  "wall_s": 79.32415652275085
+ },
+ {
+  "task_id": 0,
+  "task": "put both the alphabet soup and the tomato sauce in the basket",
+  "episode": 34,
+  "success": true,
+  "steps": 268,
+  "policy_calls": 52,
+  "wall_s": 76.8130190372467
+ },
+ {
+  "task_id": 0,
+  "task": "put both the alphabet soup and the tomato sauce in the basket",
+  "episode": 35,
+  "success": true,
+  "steps": 266,
+  "policy_calls": 52,
+  "wall_s": 46.44909644126892
+ },
+ {
+  "task_id": 0,
+  "task": "put both the alphabet soup and the tomato sauce in the basket",
+  "episode": 36,
+  "success": true,
+  "steps": 297,
+  "policy_calls": 58,
+  "wall_s": 55.824607849121094
+ },
+ {
+  "task_id": 0,
+  "task": "put both the alphabet soup and the tomato sauce in the basket",
+  "episode": 37,
+  "success": true,
+  "steps": 334,
+  "policy_calls": 65,
+  "wall_s": 87.65189361572266
+ },
+ {
+  "task_id": 0,
+  "task": "put both the alphabet soup and the tomato sauce in the basket",
+  "episode": 38,
+  "success": true,
+  "steps": 420,
+  "policy_calls": 83,
+  "wall_s": 120.41612672805786
+ },
+ {
+  "task_id": 0,
+  "task": "put both the alphabet soup and the tomato sauce in the basket",
+  "episode": 39,
+  "success": true,
+  "steps": 291,
+  "policy_calls": 57,
+  "wall_s": 49.014565229415894
+ },
+ {
+  "task_id": 0,
+  "task": "put both the alphabet soup and the tomato sauce in the basket",
+  "episode": 40,
+  "success": true,
+  "steps": 281,
+  "policy_calls": 55,
+  "wall_s": 34.16602158546448
+ },
+ {
+  "task_id": 0,
+  "task": "put both the alphabet soup and the tomato sauce in the basket",
+  "episode": 41,
+  "success": true,
+  "steps": 302,
+  "policy_calls": 59,
+  "wall_s": 22.696166276931763
+ },
+ {
+  "task_id": 0,
+  "task": "put both the alphabet soup and the tomato sauce in the basket",
+  "episode": 42,
+  "success": true,
+  "steps": 257,
+  "policy_calls": 50,
+  "wall_s": 18.053926706314087
+ },
+ {
+  "task_id": 0,
+  "task": "put both the alphabet soup and the tomato sauce in the basket",
+  "episode": 43,
+  "success": true,
+  "steps": 289,
+  "policy_calls": 56,
+  "wall_s": 15.569568395614624
+ },
+ {
+  "task_id": 0,
+  "task": "put both the alphabet soup and the tomato sauce in the basket",
+  "episode": 44,
+  "success": true,
+  "steps": 290,
+  "policy_calls": 57,
+  "wall_s": 11.923612594604492
+ },
+ {
+  "task_id": 0,
+  "task": "put both the alphabet soup and the tomato sauce in the basket",
+  "episode": 45,
+  "success": true,
+  "steps": 280,
+  "policy_calls": 55,
+  "wall_s": 11.383733034133911
+ },
+ {
+  "task_id": 0,
+  "task": "put both the alphabet soup and the tomato sauce in the basket",
+  "episode": 46,
+  "success": true,
+  "steps": 282,
+  "policy_calls": 55,
+  "wall_s": 11.434067487716675
+ },
+ {
+  "task_id": 0,
+  "task": "put both the alphabet soup and the tomato sauce in the basket",
+  "episode": 47,
+  "success": true,
+  "steps": 276,
+  "policy_calls": 54,
+  "wall_s": 11.577915906906128
+ },
+ {
+  "task_id": 0,
+  "task": "put both the alphabet soup and the tomato sauce in the basket",
+  "episode": 48,
+  "success": true,
+  "steps": 263,
+  "policy_calls": 51,
+  "wall_s": 10.612480640411377
+ },
+ {
+  "task_id": 0,
+  "task": "put both the alphabet soup and the tomato sauce in the basket",
+  "episode": 49,
+  "success": false,
+  "steps": 530,
+  "policy_calls": 104,
+  "wall_s": 20.044156074523926
+ }
+]

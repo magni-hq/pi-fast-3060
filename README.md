@@ -31,14 +31,17 @@ LIBERO-10 closed loop (500 episodes = 10 tasks × 50, openpi's `examples/libero`
 
 | policy | success | moka pots (task 8) |
 |---|---|---|
-| **pi-fast-3060** (RTX 3060 8 GB) | **465/500 = 93.0%** | 33/50 |
+| **pi-fast-3060**, current build (RTX 3060 8 GB) | **465/500 = 93.0%** | 35/50 |
+| pi-fast-3060 v3 build `690ca05` (55.96 ms) | 465/500 = 93.0% | 33/50 |
 | openpi JAX `pi05_libero`, same harness (RTX 5090) | 461/500 = 92.2% | 28/50 |
 
 One 500-episode run is ±1.2 points (binomial sd), so this is parity with openpi itself. The policy's numerics, not the
 GPU, set the reference number, so the openpi run on an RTX 5090 is comparable;
-openpi's README reports 92.4%. The LIBERO run used build `690ca05` (55.96 ms, actions cosine 0.999857). The current
-build differs only by fused RoPE and f16-accumulated SigLIP QKᵀ (cosine 0.999861). Per-episode results are in
-`results/libero/pifast3060_v3/`.
+openpi's README reports 92.4%. The current-build run used the commit that produced the latency table (per task:
+48, 50, 49, 48, 48, 49, 45, 49, 35, 44). Task 6 was re-run on its own: with ten simulators rendering on the same
+8 GB card, the server ran out of memory capturing that prompt's graph; each task seeds itself, so the result does
+not depend on which tasks run together. Per-episode results are in `results/libero/pifast3060_v5/` (and
+`pifast3060_v3/` for the older build).
 
 ## Where the time goes (RTX 3060 8 GB, per frame)
 
