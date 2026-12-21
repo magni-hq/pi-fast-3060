@@ -25,6 +25,7 @@ D, L, FF = 2048, 18, 16384
 NP = 256
 SMP = 576  # SigLIP rows padded (2 x 256 tokens -> 576): see Prefix buffers
 FC1_ROW = __import__("os").environ.get("PF_FC1_ROW", "0") == "1"  # SigLIP fc1 per-row (off: worst frame 0.99963)
+FC1_BIG = __import__("os").environ.get("PF_FC1_BIG", "1") == "1"  # SigLIP fc1 on 192-row 12x1 tiles
 GU_ROW = __import__("os").environ.get("PF_GU_ROW", "1") == "1"  # gate/up: per-row act scale + Hadamard-2048
 ATT_SPLITS = int(__import__("os").environ.get("PF_ATT_SPLITS", "1"))  # Gemma attention key split (1: off, fastest)
 
@@ -148,6 +149,14 @@ class Prefix:
             self.lm.append(d)
             torch.cuda.empty_cache()
         self._ckpt = ckpt
+        # noise-floor test only: scale every weight scale by (1 + ~1e-7 x random), far below any kernel difference
+        seed = int(__import__("os").environ.get("PF_PERTURB", "0"))
+        if seed:
+            gen = torch.Generator(device=dev).manual_seed(seed)
+            for d in self.vis + self.lm + [{"proj": self.proj}]:
+                for v in d.values():
+                    if isinstance(v, (Lin, Lin4)):
+                        v.s.mul_(1 + 1e-7 * torch.randn(v.s.shape, generator=gen, device=dev))
         # ---- buffers
         i8, f16, f32 = torch.int8, torch.float16, torch.float32
         mp = self.mp
@@ -216,7 +225,8 @@ class Prefix:
                 w["fc1"](self.s_a4, self.s_a4r, self.s_h, EPI_GELU_Q4, out_scale=self.s_hs, m_tile=512)
             else:
                 norm_quant4(0, self.vx, w["ln2"][0], w["ln2"][1], self.s_a4, self.s_a4s, 512)
-                w["fc1"](self.s_a4, self.s_a4s, self.s_h, EPI_GELU_Q4, out_scale=self.s_hs, m_tile=512)
+                w["fc1"](self.s_a4, self.s_a4s, self.s_h, EPI_GELU_Q4, out_scale=self.s_hs,
+                         m_tile=None if FC1_BIG else 512, m_valid=512)
             w["fc2"](self.s_h, self.s_hs, self.vx, EPI_RESID, m_valid=512)
         norm_quant(0, self.vx, self.post_ln[0], self.post_ln[1], self.s_a, self.s_as, 512)
         self.x[:512].zero_()

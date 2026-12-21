@@ -58,14 +58,18 @@ def main():
     print(f"engine built in {time.time() - t0:.1f} s")
     ref = np.load(a.ref)
     coss, errs = [], []
+    draws = int(ref["draws"]) if "draws" in ref else 1
     for i, (b, w) in enumerate(frames):
-        eng.set_noise(ref[f"noise_{i}"])
-        act = eng.infer(b, w).astype(np.float64).ravel()
-        r = ref[f"actions_{i}"].astype(np.float64).ravel()
-        coss.append(float(act @ r / (np.linalg.norm(act) * np.linalg.norm(r))))
-        errs.append(float(np.abs(act - r).max()))
-    print(f"[{a.steps} steps] accuracy vs openpi JAX 10 steps (8 frames, fixed noise): cos mean {np.mean(coss):.6f} min {np.min(coss):.6f} "
-          f"max|err| {np.max(errs):.4f}")
+        for rr in range(draws):
+            sfx = f"{i}" if rr == 0 else f"{i}_{rr}"
+            eng.set_noise(ref[f"noise_{sfx}"])
+            act = eng.infer(b, w).astype(np.float64).ravel()
+            r = ref[f"actions_{sfx}"].astype(np.float64).ravel()
+            coss.append(float(act @ r / (np.linalg.norm(act) * np.linalg.norm(r))))
+            errs.append(float(np.abs(act - r).max()))
+    print(f"[{a.steps} steps] accuracy vs openpi JAX 10 steps ({len(coss)} samples = 8 frames x {draws} noise draws): "
+          f"cos median {np.median(coss):.6f} p25 {np.percentile(coss, 25):.6f} p10 {np.percentile(coss, 10):.6f} "
+          f"mean {np.mean(coss):.6f} min {np.min(coss):.6f} (< 0.99: {sum(c < 0.99 for c in coss)}) max|err| {np.max(errs):.4f}")
     eng.set_noise(None)
     cyc = itertools.cycle(frames)
     stats = measure("pi-fast-3060", lambda: eng.infer(*next(cyc)), warmup=a.warmup, iters=a.iters,

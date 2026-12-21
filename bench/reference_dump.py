@@ -31,6 +31,7 @@ def main() -> None:
     ap.add_argument("--seed", type=int, default=2026)
     ap.add_argument("--eager", action="store_true", help="PyTorch: disable torch.compile")
     ap.add_argument("--out", required=True)
+    ap.add_argument("--draws", type=int, default=1, help="noise draws per frame (draw r > 0: keys noise_i_r)")
     a = ap.parse_args()
 
     from openpi.policies import policy_config
@@ -48,9 +49,12 @@ def main() -> None:
     for i in range(int(d["n"])):
         obs = {"observation/image": d[f"img_{i}"], "observation/wrist_image": d[f"wrist_{i}"],
                "observation/state": d[f"state_{i}"], "prompt": a.prompt}
-        noise = frame_noise(a.seed, i, horizon, dim)
-        out[f"noise_{i}"] = noise
-        out[f"actions_{i}"] = np.asarray(policy.infer(obs, noise=noise)["actions"], dtype=np.float32)
+        for r in range(a.draws):
+            noise = frame_noise(a.seed + 1000 * r, i, horizon, dim)
+            sfx = f"{i}" if r == 0 else f"{i}_{r}"
+            out[f"noise_{sfx}"] = noise
+            out[f"actions_{sfx}"] = np.asarray(policy.infer(obs, noise=noise)["actions"], dtype=np.float32)
+    out["draws"] = np.array(a.draws)
     np.savez(a.out, n=d["n"], **out)
     print("wrote", a.out, "actions shape", out["actions_0"].shape)
 
