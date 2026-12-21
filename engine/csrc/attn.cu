@@ -125,6 +125,7 @@ __global__ void __launch_bounds__(256) siglip_attn_kernel(const __half* __restri
     for (int j = 0; j < 10; j++) {
       o[j][0] *= a0; o[j][1] *= a0; o[j][2] *= a1; o[j][3] *= a1;
     }
+#ifdef SIG_PVF32
 #pragma unroll
     for (int kk = 0; kk < 4; kk++) {  // 64 keys = 4 k16 steps; P from the S accumulators
       uint32_t pa[4] = {pack_h2(s[2 * kk][0], s[2 * kk][1]), pack_h2(s[2 * kk][2], s[2 * kk][3]),
@@ -138,6 +139,33 @@ __global__ void __launch_bounds__(256) siglip_attn_kernel(const __half* __restri
         mma16816(o[j + 1], pa, b[2], b[3]);
       }
     }
+#else
+    // P V over this chunk's 64 keys accumulated in f16 (2x tensor rate), then added to the f32 output
+    uint32_t pa[4][4];
+#pragma unroll
+    for (int kk = 0; kk < 4; kk++) {
+      pa[kk][0] = pack_h2(s[2 * kk][0], s[2 * kk][1]);
+      pa[kk][1] = pack_h2(s[2 * kk][2], s[2 * kk][3]);
+      pa[kk][2] = pack_h2(s[2 * kk + 1][0], s[2 * kk + 1][1]);
+      pa[kk][3] = pack_h2(s[2 * kk + 1][2], s[2 * kk + 1][3]);
+    }
+#pragma unroll
+    for (int j = 0; j < 10; j += 2) {
+      uint32_t h0[2] = {0u, 0u}, h1[2] = {0u, 0u};
+#pragma unroll
+      for (int kk = 0; kk < 4; kk++) {
+        const int key = kb + kk * 16 + (lane & 7) + ((lane >> 3) & 1) * 8;
+        uint32_t b[4];
+        ldsm_x4_t(smem_u32(Vs + key * VSTR + j * 8 + (lane >> 4) * 8), b[0], b[1], b[2], b[3]);
+        mma16816_h(h0, pa[kk], b[0], b[1]);
+        mma16816_h(h1, pa[kk], b[2], b[3]);
+      }
+      const float2 a0 = __half22float2(*reinterpret_cast<__half2*>(&h0[0])), a1 = __half22float2(*reinterpret_cast<__half2*>(&h0[1]));
+      const float2 b0 = __half22float2(*reinterpret_cast<__half2*>(&h1[0])), b1 = __half22float2(*reinterpret_cast<__half2*>(&h1[1]));
+      o[j][0] += a0.x; o[j][1] += a0.y; o[j][2] += a1.x; o[j][3] += a1.y;
+      o[j + 1][0] += b0.x; o[j + 1][1] += b0.y; o[j + 1][2] += b1.x; o[j + 1][3] += b1.y;
+    }
+#endif
   }
   l0 += __shfl_xor_sync(0xffffffff, l0, 1);
   l0 += __shfl_xor_sync(0xffffffff, l0, 2);
