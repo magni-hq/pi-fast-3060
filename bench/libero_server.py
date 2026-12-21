@@ -47,10 +47,11 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--port", type=int, default=8000)
     ap.add_argument("--max-tokens", type=int, default=48)
+    ap.add_argument("--steps", type=int, default=10, help="denoise steps (10 = openpi)")
     a = ap.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
-    eng = PiFast3060(CKPT, PROMPT, max_tokens=a.max_tokens)
-    logging.info("pi-fast-3060 ready, serving on port %d", a.port)
+    eng = PiFast3060(CKPT, PROMPT, max_tokens=a.max_tokens, nsteps=a.steps)
+    logging.info("pi-fast-3060 ready (%d denoise steps), serving on port %d", a.steps, a.port)
     websocket_policy_server.WebsocketPolicyServer(Policy(eng), host="0.0.0.0", port=a.port).serve_forever()
 
 

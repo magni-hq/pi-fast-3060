@@ -151,9 +151,11 @@ struct Args {
 
 // smem: per stage A [BM][128 B] + B [BN][128 B] + sa [GPS][BM] floats
 // Tiles: BM = WARPS_M * 64 rows (2 -> 128 rows, 3 stages; 3 -> 192 rows, 2 stages), BN = 128, 8 or 12 warps.
+// WARPS_M = 12 selects a 12 x 1 warp layout over 192 x 128 (each warp: 16 rows x all 128 columns)
 template <int BITS, int GROUP, int EPI, int WARPS_M, int STAGES, int BK, int BN = 128>
-__global__ void __launch_bounds__(WARPS_M * 128, 1) igemm_kernel(Args p) {
-  constexpr int WARPS_N = 4, BM = WARPS_M * 64, THREADS = WARPS_M * 128;
+__global__ void __launch_bounds__(WARPS_M == 12 ? 384 : WARPS_M * 128, 1) igemm_kernel(Args p) {
+  constexpr int WARPS_N = WARPS_M == 12 ? 1 : 4, BM = WARPS_M == 12 ? 192 : WARPS_M * 64;
+  constexpr int THREADS = WARPS_M * WARPS_N * 32;
   constexpr int CH = BK / 16;  // 16-byte chunks per smem row (8 or 4)
   constexpr int WM = BM / WARPS_M / 16;  // m16 tiles per warp
   constexpr int WN = BN / WARPS_N / 8;   // n8 tiles per warp
@@ -491,9 +493,75 @@ __global__ void __launch_bounds__(WARPS_M * 128, 1) igemm_kernel(Args p) {
         }
       }
   } else if constexpr (EPI == EPI_GELU_Q4 || EPI == EPI_GEGLU_Q4) {
-    // stage the tile's outputs in shared memory, then one warp per row: Hadamard-64, int4, pack
     constexpr bool GEGLU = EPI == EPI_GEGLU_Q4;
     constexpr int OC = GEGLU ? BN / 2 : BN;  // output columns of this tile
+    if constexpr (WARPS_N == 1 && GEGLU && BN == 128) {
+      // 12 x 1 layout: a lane holds, for rows gid and gid + 8, output features b = w4*16 + q*8 + tig*2 + e of the
+      // tile's 64 (n8 tiles J = w4*4 + q*2 (gate) and J + 1 (up), see geglu_interleave). The Hadamard-64 over b is
+      // 4 local butterfly stages (bits e, q, w4) and 2 quad shuffles (tig): no shared-memory staging, no barrier.
+      const int ONB = p.N / 4;  // output row bytes (N/2 features, 2 per byte)
+#pragma unroll
+      for (int h = 0; h < 2; h++) {
+        const int r = m0 + wm * 16 + gid + h * 8;
+        float v[16];  // index L = e | q << 1 | w4 << 2
+#pragma unroll
+        for (int w4 = 0; w4 < 4; w4++)
+#pragma unroll
+          for (int q = 0; q < 2; q++)
+#pragma unroll
+            for (int e = 0; e < 2; e++) {
+              const int J = w4 * 4 + q * 2;
+              const float g = accf[0][J][2 * h + e] * sw[J][e] + bs[J][e];
+              const float u = accf[0][J + 1][2 * h + e] * sw[J + 1][e] + bs[J + 1][e];
+              v[e | q << 1 | w4 << 2] = gelu_tanh(g) * u;
+            }
+        // butterfly stages in feature-bit order 0..5 (e, tig, tig, q, w4, w4): the same float operation order as
+        // the staged path's fwht64, so the codes are bit-identical
+        auto local = [&](int hb) {
+#pragma unroll
+          for (int L = 0; L < 16; L++)
+            if (!(L & hb)) {
+              const float x0 = v[L], x1 = v[L | hb];
+              v[L] = x0 + x1;
+              v[L | hb] = x0 - x1;
+            }
+        };
+        local(1);
+#pragma unroll
+        for (int hl = 1; hl < 4; hl <<= 1) {
+          const bool hi = tig & hl;
+#pragma unroll
+          for (int L = 0; L < 16; L++) {
+            const float o = __shfl_xor_sync(0xffffffff, v[L], hl);
+            v[L] = hi ? o - v[L] : v[L] + o;
+          }
+        }
+        local(2);
+        local(4);
+        local(8);
+        float mx = 0.f;
+#pragma unroll
+        for (int L = 0; L < 16; L++) {
+          v[L] *= 0.125f;
+          mx = fmaxf(mx, fabsf(v[L]));
+        }
+        mx = fmaxf(mx, __shfl_xor_sync(0xffffffff, mx, 1));
+        mx = fmaxf(mx, __shfl_xor_sync(0xffffffff, mx, 2));
+        const float inv = mx > 0.f ? 7.f / mx : 0.f;
+        uint8_t* orow = reinterpret_cast<uint8_t*>(p.out) + (size_t)r * ONB + ntile * 32;
+#pragma unroll
+        for (int w4 = 0; w4 < 4; w4++)
+#pragma unroll
+          for (int q = 0; q < 2; q++) {
+            const int lo = max(-8, min(7, __float2int_rn(v[0 | q << 1 | w4 << 2] * inv)));
+            const int hi = max(-8, min(7, __float2int_rn(v[1 | q << 1 | w4 << 2] * inv)));
+            orow[w4 * 8 + q * 4 + tig] = (uint8_t)((lo & 0xF) | (hi & 0xF) << 4);
+          }
+        if (tig == 0) p.out_scale[(size_t)ntile * p.Mp + r] = mx / 7.f;
+      }
+      return;
+    }
+    // stage the tile's outputs in shared memory, then one warp per row: Hadamard-64, int4, pack
     constexpr int OCP = OC + 4;              // padded row (floats)
     float* tile = reinterpret_cast<float*>(smem);
 #pragma unroll
@@ -604,7 +672,8 @@ __global__ void __launch_bounds__(WARPS_M * 128, 1) igemm_kernel(Args p) {
 
 template <int BITS, int GROUP, int EPI, int WARPS_M, int STAGES, int BK, int BN = 128>
 int launch(const Args& a, cudaStream_t st) {
-  constexpr int EPB = 8 / BITS, GPS = BK / ((GROUP ? GROUP : 64) / EPB), BM = WARPS_M * 64;
+  constexpr int EPB = 8 / BITS, GPS = BK / ((GROUP ? GROUP : 64) / EPB), BM = WARPS_M == 12 ? 192 : WARPS_M * 64;
+  constexpr int THREADS = WARPS_M == 12 ? 384 : WARPS_M * 128;
   constexpr int pipe = STAGES * (BM * BK + BN * BK + (GROUP ? GPS * BM * 4 : 0));
   // the int4 gelu epilogues stage the output tile in the same shared memory
   constexpr int stage_out = (EPI == 4 || EPI == 5) ? BM * ((EPI == 5 ? BN / 2 : BN) + 4) * 4 : 0;
@@ -619,7 +688,7 @@ int launch(const Args& a, cudaStream_t st) {
   const int mt = a.Mt ? a.Mt : a.Mp;
   if (mt % BM || a.N % BN || (a.K / EPB) % BK) return 1;
   dim3 grid(mt / BM, a.N / BN);
-  k<<<grid, WARPS_M * 128, smem, st>>>(a);
+  k<<<grid, THREADS, smem, st>>>(a);
   return (int)cudaGetLastError();
 }
 
@@ -631,6 +700,10 @@ int dispatch(const Args& a, cudaStream_t st, bool big) {
     if (big && E == 5 && a.N % 256 == 0) return launch<BITS, G, E, 3, 3, 64, 256>(a, st);
 #endif
     // 3 ring stages, not 4: the Gemma down GEMM runs 404 -> 374 us (smaller shared-memory carve-out, more L1)
+#ifndef I4L12
+#define I4L12 3  // 12 x 1 layout for these epilogues (bit 0: gelu.up epilogue, bit 1: residual epilogue)
+#endif
+    if (big && (((I4L12 & 1) && E == 5) || ((I4L12 & 2) && E == 1))) return launch<BITS, G, E, 12, 3, 64>(a, st);
     return big ? launch<BITS, G, E, 3, 3, 64>(a, st) : launch<BITS, G, E, 2, 3, 64>(a, st);
   }
   else return big ? launch<BITS, G, E, 3, 2, 128>(a, st) : launch<BITS, G, E, 2, 3, 128>(a, st);

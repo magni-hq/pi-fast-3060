@@ -82,10 +82,10 @@ def siglip(W, img, ql):
         h = F.layer_norm(x, (rp.VD,), W[f"v{i}.layer_norm1.w"], W[f"v{i}.layer_norm1.b"], rp.LN_EPS)
         wqkv = torch.cat([W[f"v{i}.{n}.w"] for n in ("q_proj", "k_proj", "v_proj")])
         bqkv = torch.cat([W[f"v{i}.{n}.b"] for n in ("q_proj", "k_proj", "v_proj")])
-        q, k, v = (ql(h, wqkv, "attn") + bqkv).split(rp.VD, -1)
+        q, k, v = (ql(h, wqkv, "sqkv") + bqkv).split(rp.VD, -1)
         q, k, v = (t.view(rp.NP, rp.VH, rp.VHD).transpose(0, 1) for t in (q, k, v))
         a = torch.softmax(q @ k.transpose(1, 2) / math.sqrt(rp.VHD), -1) @ v
-        x = x + ql(a.transpose(0, 1).reshape(rp.NP, rp.VD), W[f"v{i}.out_proj.w"], "attn") + W[f"v{i}.out_proj.b"]
+        x = x + ql(a.transpose(0, 1).reshape(rp.NP, rp.VD), W[f"v{i}.out_proj.w"], "so") + W[f"v{i}.out_proj.b"]
         h = F.layer_norm(x, (rp.VD,), W[f"v{i}.layer_norm2.w"], W[f"v{i}.layer_norm2.b"], rp.LN_EPS)
         h = F.gelu(ql(h, W[f"v{i}.fc1.w"], "fc1") + W[f"v{i}.fc1.b"], approximate="tanh")
         x = x + ql(h, W[f"v{i}.fc2.w"], "fc2") + W[f"v{i}.fc2.b"]
@@ -100,7 +100,7 @@ def gemma(W, x, ql):
     for i in range(rp.L):
         xn = rp.rms(x, W[f"{i}.input_layernorm"])
         wqkv = torch.cat([W[f"{i}.q_proj"], W[f"{i}.k_proj"], W[f"{i}.v_proj"]])
-        q, k, v = ql(xn, wqkv, "attn").split([2048, 256, 256], -1)
+        q, k, v = ql(xn, wqkv, "gqkv").split([2048, 256, 256], -1)
         k = rp.rope(k, pos, inv)
         ks.append(k)
         vs.append(v)
@@ -108,7 +108,7 @@ def gemma(W, x, ql):
             break
         q = rp.rope(q.view(n, rp.H, rp.HD).transpose(0, 1), pos, inv)
         a = torch.softmax(q @ k.T / math.sqrt(rp.HD), -1) @ v
-        x = x + ql(a.transpose(0, 1).reshape(n, rp.H * rp.HD), W[f"{i}.o_proj"], "attn")
+        x = x + ql(a.transpose(0, 1).reshape(n, rp.H * rp.HD), W[f"{i}.o_proj"], "go")
         xn = rp.rms(x, W[f"{i}.post_attention_layernorm"])
         gu = ql(xn, torch.cat([W[f"{i}.gate_proj"], W[f"{i}.up_proj"]]), "gu")
         g, u = gu.chunk(2, -1)
@@ -123,6 +123,25 @@ def configs():
     w8 = (8, 8, 128, False)
     cur = (4, 4, 64, 64, 0)  # the engine: int4 act groups of 64, Hadamard-64, per-channel int4 weights
     out0 = {"engine": lambda kind: cur if kind in MLP else w8}
+    # v6 study: the engine of v5 (gate/up per-row + H_2048) plus int4 attention projections
+    v5 = {"gu": (4, 4, None, 2048, 0)}
+    g64 = (4, 4, 64, 64, 0)
+    row2048, row128 = (4, 4, None, 2048, 0), (4, 4, None, 128, 0)
+    variants = {
+        "v5": {},
+        "v5_gqkv_row": {"gqkv": row2048},
+        "v5_gqkv_g64": {"gqkv": g64},
+        "v5_go_g64": {"go": g64},
+        "v5_go_row": {"go": row2048},
+        "v5_sqkv_g64": {"sqkv": g64},
+        "v5_so_g64": {"so": g64},
+        "v5_gattn_g64": {"gqkv": g64, "go": g64},
+        "v5_sattn_g64": {"sqkv": g64, "so": g64},
+        "v5_allattn_g64": {"gqkv": g64, "go": g64, "sqkv": g64, "so": g64},
+    }
+    for name, extra in variants.items():
+        m = {**v5, **extra}
+        out0[name] = lambda kind, m=m: m.get(kind, cur if kind in MLP else w8)
     for hb in (64, 256, 2048):
         out0[f"gu_row_h{hb}"] = lambda kind, hb=hb: (4, 4, None, hb, 0) if kind == "gu" else cur if kind in MLP else w8
     out0["gu_fc1_row_h64"] = lambda kind: (4, 4, None, 64, 0) if kind in ("gu", "fc1") else cur if kind in MLP else w8

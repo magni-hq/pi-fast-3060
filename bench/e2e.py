@@ -48,12 +48,13 @@ def main():
     ap.add_argument("--iters", type=int, default=1000)
     ap.add_argument("--max-tokens", type=int, default=None)
     ap.add_argument("--out", default=None)
+    ap.add_argument("--steps", type=int, default=10, help="denoise steps (10 = openpi; fewer is a different mode)")
     a = ap.parse_args()
     vram = VramPeak()
     d = np.load(OBS)
     frames = [(d[f"img_{i}"], d[f"wrist_{i}"]) for i in range(int(d["n"]))]
     t0 = time.time()
-    eng = PiFast3060(CKPT, PROMPT, max_tokens=a.max_tokens)
+    eng = PiFast3060(CKPT, PROMPT, max_tokens=a.max_tokens, nsteps=a.steps)
     print(f"engine built in {time.time() - t0:.1f} s")
     ref = np.load(a.ref)
     coss, errs = [], []
@@ -63,7 +64,7 @@ def main():
         r = ref[f"actions_{i}"].astype(np.float64).ravel()
         coss.append(float(act @ r / (np.linalg.norm(act) * np.linalg.norm(r))))
         errs.append(float(np.abs(act - r).max()))
-    print(f"accuracy vs openpi JAX (8 frames, fixed noise): cos mean {np.mean(coss):.6f} min {np.min(coss):.6f} "
+    print(f"[{a.steps} steps] accuracy vs openpi JAX 10 steps (8 frames, fixed noise): cos mean {np.mean(coss):.6f} min {np.min(coss):.6f} "
           f"max|err| {np.max(errs):.4f}")
     eng.set_noise(None)
     cyc = itertools.cycle(frames)
@@ -85,7 +86,7 @@ def main():
     print(f"graph replay (GPU only): p50 {gpu_p50:.3f} ms")
     print(f"peak VRAM (device-wide, nvidia-smi): {peak} MiB; torch max allocated {torch.cuda.max_memory_allocated() / 2**20:.0f} MiB")
     if a.out:
-        dump(stats, a.out, {"accuracy_cos_mean": float(np.mean(coss)), "accuracy_cos_min": float(np.min(coss)),
+        dump(stats, a.out, {"denoise_steps": a.steps, "accuracy_cos_mean": float(np.mean(coss)), "accuracy_cos_min": float(np.min(coss)),
                             "accuracy_cos": coss, "peak_vram_mib": peak, "gpu_graph_p50_ms": gpu_p50,
                             "torch_max_allocated_mib": torch.cuda.max_memory_allocated() / 2**20,
                             "boundary": "host uint8 images -> pinned H2D -> CUDA graph (prefix, decoder, unnormalize)"
