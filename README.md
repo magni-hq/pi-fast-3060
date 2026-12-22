@@ -159,3 +159,9 @@ bash engine/build.sh
 bash scripts/remote/run_baselines.sh                                 # openpi JAX / PyTorch on the same harness
 bash scripts/remote/libero_run.sh <tag> libero_10 /workspace/openpi/.venv/bin/python -m bench.libero_server
 ```
+
+## License
+
+The code is under [Apache-2.0](LICENSE). The π0.5 weights are not included: they come from
+[openpi](https://github.com/Physical-Intelligence/openpi) under their own terms. Not affiliated with NVIDIA or Physical
+Intelligence.
