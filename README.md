@@ -65,6 +65,28 @@ depend on memory speed); per-episode results are in `results/libero/pifast3060_v
 LIBERO stays at or above openpi's 92.2%; at 2 steps the actions visibly diverge from the 10-step policy, so it was
 not evaluated. Each step costs about 1.1–1.3 ms; the prefix (vision and language, ~33 ms) is paid regardless.
 
+### Against openpi on bigger GPUs
+
+openpi on data center and workstation cards, same protocol (200 warmup, 1000 timed, `policy.infer` host to host), two
+runs per engine, each in its own cloud container (`scripts/modal/openpi_other_gpus.py`, `results/openpi_other_gpus/`).
+The RTX 5090 row was measured on a desktop.
+
+| GPU | engine | p50 (two runs) | fastest single call |
+|---|---|---|---|
+| **RTX 3060 8 GB** | **pi-fast-3060** | **46.9 / 47.2 ms** | 46.4 ms (slowest: 48.2) |
+| A100 80 GB PCIe | openpi PyTorch, `torch.compile` | 67.6 / 77.4 ms | 58.5 ms |
+| A100 80 GB PCIe | openpi JAX | 78.4 / 78.9 ms | 76.6 ms |
+| L40S | openpi PyTorch, `torch.compile` | 57.9 / 59.3 ms | 55.6 ms |
+| L40S | openpi JAX | 74.9 / 76.0 ms | 73.3 ms |
+| RTX 5090 | openpi PyTorch, `torch.compile` / JAX | 43.8 / 53.7 ms | |
+| RTX PRO 6000 | openpi PyTorch, `torch.compile` | 39.1 / 39.5 ms | 38.9 ms |
+| RTX PRO 6000 | openpi JAX | 52.2 / 52.5 ms | 49.9 ms |
+| H100 SXM | openpi PyTorch, `torch.compile` | 32.8 / 32.9 ms | 32.2 ms |
+| H100 SXM | openpi JAX | 48.6 / 50.5 ms | 46.2 ms |
+
+This compares engines as well as cards: pi-fast-3060 is quantized and written for the 3060, openpi runs in bf16. The
+cloud hosts' CPUs are shared, which adds noise to openpi's PyTorch runs on the A100.
+
 ## Where the time goes (RTX 3060 8 GB, per frame)
 
 | stage | time | bound by |
