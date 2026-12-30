@@ -1,8 +1,8 @@
 # pi-fast-3060
 
-π0.5, Physical Intelligence's robot model, takes **47 ms** per decision on an 8 GB RTX 3060 with this engine.
-[openpi](https://github.com/Physical-Intelligence/openpi), their own engine, takes 68 ms on an A100 and 295 ms on the same
-RTX 3060.
+**Measurement scope**
+
+This measures an engine and precision change together. The timed openpi run uses BF16 and this engine uses int4 and int8. The LIBERO runs use different GPUs. These results cannot isolate the effect of the engine at fixed precision.
 
 ## Results
 
